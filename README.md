@@ -70,8 +70,8 @@ build/DerivedData), лог всегда в build/logs/. install.sh без sudo/k
 Фактический релизный путь, которым интегратор поставил приложение 2026-12-16:
 
 ```bash
-CONFIG=Release DERIVED_DATA_PATH=build/DerivedData-integrator scripts/build.sh
-scripts/install.sh build/DerivedData-integrator/Build/Products/Release/Goals.app
+CONFIG=Release DERIVED_DATA_PATH=build/DerivedData-sandbox-fix scripts/build.sh
+scripts/install.sh build/DerivedData-sandbox-fix/Build/Products/Release/Goals.app
 scripts/open.sh   # ~/Applications/Goals.app + goals://editor
 ```
 
@@ -103,8 +103,9 @@ verify.sh как реализован (шапка скрипта — источ�
 `swift test` пакетов GoalsCore и WidgetViews (scratch `.build-verify` внутри
 каждого пакета); шаг 2 — `scripts/build.sh` с
 `DERIVED_DATA_PATH=build/DerivedData-verify`, требуется Goals.app с вложенным
-`GoalsWidget.appex`; шаг 3 — entitlements appex (FAIL при
-`com.apple.security.app-sandbox`, печатается Identifier); шаг 4 — наличие
+`GoalsWidget.appex`; шаг 3 — entitlements по S1 (FAIL, если appex без
+app-sandbox=true, если приложение с app-sandbox или Release-сборка
+несёт get-task-allow; печатается Identifier); шаг 4 — наличие
 `Metadata.appintents` в appex; шаг 5 — регистрация в pluginkit (WARN, если
 приложение ещё не установлено); шаг 6 — информационные логи за 10 минут
 (процесс GoalsWidget, chronod с нашим bundle id, sandbox deny по goals.json;
@@ -121,9 +122,14 @@ WidgetViews). Тесты не доказывают попадание видже
 
 ## Данные
 
-- Путь: ~/Library/Application Support/Goals/goals.json, рядом служебный
-  goals.json.lock. Если появится entitlement App Group, код сам переключится
-  на контейнер группы (StoreLocation) — в v1 entitlement нет, см. ниже.
+- Путь: ~/Library/Containers/com.andrway.goals.widget/Data/Library/Application Support/Goals/goals.json,
+  рядом служебный goals.json.lock: стор живёт в sandbox-контейнере
+  виджетного расширения (дизайн S1, см. «Риск Q2» ниже). Песочный виджет
+  видит его как свой Library/Application Support, непесочное приложение
+  пишет по тому же физическому пути по конвенции (StoreLocation.shared:
+  App Group → собственный контейнер процесса с app-sandbox → контейнер
+  виджета). Каталог создаётся кодом при доступе (directoryURL). OLD-путь
+  ~/Library/Application Support/Goals/ больше не используется.
 - Формат: pretty JSON, отсортированные ключи, даты ISO-8601 (до секунды).
   Схема v1: {schemaVersion: 1, updatedAt, goals: [...]}; у цели поля id (UUID),
   text (обрезан), dueDate (дата или null, хранится началом дня), isDone,
@@ -142,7 +148,9 @@ WidgetViews). Тесты не доказывают попадание видже
   «Это пример — удали меня и добавь свои» (−2 дня), «Купить билеты в театр»
   (сегодня), «Позвонить маме» (завтра), «Записаться к стоматологу» (+5 дней),
   «Идея: сделать рамку для фотографий» (без даты). Это примеры для первого
-  запуска; удаляются в редакторе как обычные строки.
+  запуска; удаляются в редакторе как обычные строки. В фикс-волне 2b (S1)
+  файл перенесён из старого пути в контейнер виджета, старый .lock удалён
+  (см. «Статус проверки»).
 
 ## Если виджет не появился или пустой (лестница Q3)
 
@@ -165,25 +173,34 @@ WidgetViews). Тесты не доказывают попадание видже
    шага 8 — это упаковка/подпись, идти в Q2 ниже, а не удалять plist.
 10. Выход из системы и вход — последний рубеж.
 
-### Риск Q2: общий файл без sandbox/App Group — не проверено на этой машине
+### Q2 разрешён дизайном S1 (2026-12-16): pkd отклонял непесочный appex
 
-V1 задуман без песочницы и entitlements (ad-hoc подпись): приложение и
-расширение одного пользователя напрямую читают один goals.json. На этой
-машине это не доказано: все проверенные установленные appex оказались
-песочными с App Group, а chronod в чужом опыте не доводил такой виджет до
-галереи. Главный риск проекта; решается только первым размещением на столе.
-Диагностика: sandbox deny(1) по goals.json в логах (predicate — Q2);
-нет отказов и цель видна при закрытом приложении — схема работает.
+V1 (appex без песочницы) на этой машине не заработал: pkd отверг
+расширение ещё до chronod — строка системного лога:
+`rejecting; Ignoring mis-configured plugin at [~/Applications/Goals.app/Contents/PlugIns/GoalsWidget.appex]: plug-ins must be sandboxed`.
+То есть любой plug-in на macOS обязан нести entitlement
+`com.apple.security.app-sandbox`, иначе PlugInKit его не регистрирует —
+схема «оба процесса непесочные, один файл» нежизнеспособна.
 
-Fallback A при отказе: песочным сделать только appex; общий App Group с
-префиксом команды (TEAMID.group.…, без регистрации и provisioning profile —
-но macOS сверяет префикс с командой подписи, ad-hoc не подходит) — при этом
-group.com.andrway.goals в GoalsCore придётся заменить на team-префиксный id;
-подписать app+appex командой (DEVELOPMENT_TEAM, automatic signing); файл
-переезжает в контейнер группы, StoreLocation этот путь уже умеет.
-Статус на 2026-12-16: размещение на столе ещё не выполнено, поэтому абзац
-остаётся предупреждением, а не фактом, — заменить его фактом можно только
-после первого размещения виджета пользователем (см. «Статус проверки»).
+Дизайн S1 (фикс-волна 2b): песочным становится только расширение (в его
+entitlements единственный ключ — app-sandbox=true), приложение остаётся
+непесочным (как Stats/Todoist на этой машине), подпись по-прежнему
+ad-hoc без команды. Общий стор переехал в sandbox-контейнер расширения:
+`~/Library/Containers/com.andrway.goals.widget/Data/Library/Application Support/Goals/goals.json`.
+Песочный виджет обращается к нему как к своему Library/Application
+Support, непесочное приложение пишет по тому же физическому пути по
+конвенции (StoreLocation.shared; порядок: App Group → собственный
+контейнер процесса с app-sandbox → контейнер виджета). Ветка App Group
+в коде сохранена для будущего iOS/App Store варианта с командной
+подписью; Fallback A (team-префиксный App Group) для macOS больше не
+нужен, пока размещение не докажет обратное.
+
+Проверено на этой машине (детали — «Статус проверки»): pluginkit
+регистрирует расширение из ~/Applications; chronod сам запускает
+процесс виджета; провайдер читает мигрировавший стор (active=5,
+storeFailure=none) и строит timeline успешно. Не проверено: появление
+в галерее, первое размещение на столе, живой toggle из размещённого
+виджета — это ручные шаги владельца.
 
 ## Архитектура
 
@@ -226,12 +243,17 @@ folders Xcode, новые .swift подхватываются без перег�
 pbxproj; plist лежат вне папок синхронизации (Config/), чтобы не
 дублироваться. project.yml — единственный источник конфигурации целей.
 
-Почему без App Group в v1: без песочницы оба процесса пишут один файл в
-Application Support, а group.* для ad-hoc подписи не выдать (нужна команда
-и/или профиль). При этом StoreLocation на macOS считает группу доступной,
-только если entitlement реально есть в процессе (проверка SecTask,
-подтверждена пробным бинарём): голая формула containerURL в бесправном
-процессе врёт и уводила бы в несуществующий путь. Обратная сторона — Q2.
+Почему без App Group (дизайн S1): pkd требует песочность plug-in-ов, но
+App Group с префиксом команды для ad-hoc подписи не выдать (macOS
+сверяет префикс с командой, нужна команда и/или профиль), а обычный
+group.* вне App Store требует регистрации. Поэтому общий стор живёт в
+sandbox-контейнере виджетного расширения, а приложение адресует его по
+конвенции пути. При этом StoreLocation на macOS считает группу
+доступной, только если entitlement реально есть в процессе (проверка
+SecTask, подтверждена пробным бинарём): голая формула containerURL в
+бесправном процессе врёт и уводила бы в несуществующий путь. Ветка App
+Group сохранена в коде для будущего командного/iOS варианта и
+приоритетна, если entitlement появится.
 
 ## Разработка
 
@@ -268,60 +290,81 @@ goals), затем xcodegen generate + полная пересборка; сме
 
 ## Статус проверки
 
-Заполнено интегратором 2026-12-16 по фактическим прогонам на этой машине
-(Xcode 27.3, XcodeGen 2.49.0). Непроверенное честно помечено «не проверено».
+Обновлено интегратором фикс-волны 2b (дизайн S1) 2026-12-16 по
+фактическим прогонам на этой машине (Xcode 27.3, XcodeGen 2.49.0).
+Раздел v1 заменён: непесочный appex v1 не регистрировался в pluginkit —
+pkd отклонял его как mis-configured plug-in (см. «Риск Q2» ниже).
+Непроверенное честно помечено «не проверено».
 
 Проверено автоматически:
 
-- Тесты: GoalsCore 47/47 (включая новый протокольный тест mutate), WidgetViews
-  13/13, редакторские scratch-тесты EditorModel 9/9 (копия EditorModel.swift
-  синхронизирована в scratch-пакет редактора и прогнана там).
-- `scripts/verify.sh` (до установки): SUMMARY PASS=5 FAIL=0 WARN=1 — шаги
-  пройдены: тесты обоих пакетов, сборка с вложенным appex, entitlements без
-  app-sandbox, Metadata.appintents найден; WARN шага 5 — виджет ещё не был
-  установлен/зарегистрирован на тот момент.
-- Release-сборка: `CONFIG=Release DERIVED_DATA_PATH=build/DerivedData-integrator
-  scripts/build.sh` → `** BUILD SUCCEEDED **`, строк warning:/error: нет
-  (предупреждение switch в GoalsWidgetEntryView устранено plain `default:`).
-- Подпись: `codesign --verify --deep --strict` на Release Goals.app — valid;
-  entitlements app и appex пусты: нет app-sandbox и нет get-task-allow
-  (для этого в project.yml добавлен `CODE_SIGN_INJECT_BASE_ENTITLEMENTS: "NO"`
-  — иначе Xcode инжектил get-task-allow=true даже в Release).
-- Снимки: 40 PNG в `build/snapshots/widget/` перегенерированы `swift test`.
-  Интегратор открыл large-populated-light.png (5 upcoming-строк + hairline +
-  2 выполненных — раньше скрывались при 5 активных; «Сегодня» основным
-  цветом обычным начертанием) и large-allDone-dark.png (центрированное
-  «Всё сделано / 3 выполнены» на тёмном фоне) — соответствуют addendum §9.
+- Тесты: GoalsCore 49/49, WidgetViews 13/13. В StoreLocationTests —
+  все ветки порядка S1 через инжектируемые пробы (App Group / свой
+  контейнер песочного процесса / контейнер виджета по конвенции) и
+  чистый построитель пути с временным домом; ни один тест не пишет в
+  реальный ~/Library (старый тест, создававший каталог под реальным
+  ~/Library/Application Support, заменён — обоснование в файле теста).
+- `scripts/verify.sh` (до установки): SUMMARY PASS=7 FAIL=0 WARN=1 —
+  тесты обоих пакетов, сборка с вложенным appex, шаг 3 по S1 (appex
+  несёт только app-sandbox=true; у приложения entitlements пусты;
+  get-task-allow отсутствует даже в Debug-сборке шага 2),
+  Metadata.appintents найден; WARN шага 5 — приложение ещё не было
+  установлено.
+- Release-сборка: `CONFIG=Release
+  DERIVED_DATA_PATH=build/DerivedData-sandbox-fix scripts/build.sh` →
+  `** BUILD SUCCEEDED **`, строк warning:/error: нет.
+- Подпись (Release): appex — только
+  `com.apple.security.app-sandbox = true`; приложение — entitlements
+  пусты (нет app-sandbox и нет get-task-allow);
+  `codesign --verify --deep --strict` — valid.
 
-Проверено на установленной копии:
+Проверено на установленной копии (~/Applications/Goals.app, S1):
 
-- Установка: `scripts/install.sh <Release Goals.app>` скопировал приложение
-  в ~/Applications/Goals.app. poll pluginkit внутри install.sh за 15 с запись
-  не нашёл (NOT FOUND) — см. ниже.
-- Stale-регистрации: удалены 5 копий из build/DerivedData* (pluginkit -r +
-  lsregister -u каждой); после чистки lsregister видит ровно одну копию —
-  ~/Applications/Goals.app и один appex под ним.
-- pluginkit: записей com.andrway.goals.widget НЕТ ни после `pluginkit -a`, ни
-  после `pluginkit -e use`, ни после запуска приложения (Q3 шаг 1–4 сделан;
-  шаг 8 killall chronod агенту запрещён правилами — это ручной шаг владельца).
-  При этом chronod получил LNMetadataChangedNotification с com.andrway.goals
-  при установке и запуске. Итог: попадание в галерею — не проверено.
-- Данные: goals.json не существовал; интегратор засеял 5 целей через
-  GoalsCore mutate (см. «Данные») — файл создан процессом без entitlements.
-- Запуск: `scripts/open.sh` поднял установленное приложение (pgrep Goals —
-  PID найден, путь /Users/andrway/Applications/Goals.app/Contents/MacOS/Goals);
-  в логах (нужен --info): `Goals […] [com.andrway.goals:editor] Editor loaded
-  5 goals`.
+- Установка: `scripts/install.sh build/DerivedData-sandbox-fix/Build/Products/Release/Goals.app`
+  — FOUND в poll pluginkit внутри install.sh; `pluginkit -mAvvv -i
+  com.andrway.goals.widget` показывает ровно 1 плагин, Path под
+  ~/Applications, Display Name «Цели». Последняя pkd-строка
+  «plug-ins must be sandboxed» — 11:40:47 по старой установленной
+  копии (до перестановки); после установки 11:41:02 таких строк нет
+  (только precedent/tie-breaker по дублирующим build-копиям).
+- chronod сам запустил процесс GoalsWidget (PID 49134, appex из
+  ~/Applications) после перезагрузки виджетов из редактора;
+  провайдер в песочном процессе: `timeline request
+  family=systemLarge entries=8 active=5 overdue=1 storeFailure=none`;
+  у chronod — `Request ended for GoalsWidget:systemLarge:(noIntent) -
+  success` и `Batch end - success` (также systemMedium). Строк
+  extensionsPendingDescriptorRefetch и «not entitled» в сканах за
+  5 минут нет; sandbox deny по goals.json нет. То есть песочный виджет
+  прочитал мигрировавший стор из своего контейнера и построил timeline.
+- Контейнер: `~/Library/Containers/com.andrway.goals.widget/` на этой
+  машине существовал ДО запуска фикс-волны 2b (metadata plist и скелет
+  Data — с 11:25; кто его создал, в этом прогоне не установлено).
+  Приложение при первом запуске по новому пути напечатало `Editor
+  loaded 0 goals` и само создало `Data/Library/Application
+  Support/Goals/` с пустым goals.json и .lock внутри существующего
+  контейнера. Прямой запуск appex-бинарника дал «An XPC Service cannot
+  be run directly», но между листингами до/после него metadata plist
+  контейнера вырос (665 → 31180 байт, 11:41) без строк ошибок
+  containermanagerd — система приняла/обновила контейнер на месте.
+  Не проверено: принятие системой «голого» каталога, созданного
+  приложением там, где системного контейнера никогда не было.
+- Данные: посеянный ещё при v1 файл (5 целей) перенесён в контейнер
+  виджета, старый goals.json.lock удалён; перезапуск — `Editor loaded
+  5 goals`; после всех прогонов стор цел (те же 5 целей). Приложение
+  оставлено запущенным.
 
-Не проверено (честно):
+Не проверено (честно; ручные шаги владельца — раздел «Добавить виджет
+на рабочий стол» выше):
 
-- Редактор визуально НЕ проверен агентом: CGPreflightScreenCaptureAccess()
-  вернул false, поэтому скриншот окна не делался (правило: не триггерить
-  разрешение). Клавиатурный проход редактора (⌘N/Enter/Esc/Tab) и визуальная
-  проверка окна — за владельцем.
-- Виджет на рабочем столе/Notification Center не размещался — не проверены:
-  появление в галерее (Q3), совместный файл без sandbox в живом виджете (Q2),
-  работа toggle-кружка из настоящего виджета, точные размеры macOS в точках
-  (Q1; снапшот-константы в тестах — iOS-заменители).
-- Нужно ручное подтверждение владельца: поставить «Цели» на стол по шагам
-  выше и сообщить, виден ли список и работает ли кружок-toggle.
+- Появление «Цели» в галерее виджетов и размещение на рабочем
+  столе/Notification Center агентом не проверены (API нет, ввод с
+  клавиатуры/мыши запрещён правилами). chronod строит timeline по
+  запросу, но видимость в галерее — отдельный шаг.
+- Работа toggle-кружка из настоящего размещённого виджета не
+  проверена (Metadata.appintents в appex присутствует, живой тап —
+  нет).
+- Редактор визуально и клавиатурно агентом не проверен (как и при v1:
+  скриншот окна не делался, чтобы не триггерить разрешение захвата
+  экрана).
+- Точные размеры macOS в точках (Q1): снапшот-константы в тестах —
+  по-прежнему iOS-заменители.

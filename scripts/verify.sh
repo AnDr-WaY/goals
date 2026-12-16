@@ -13,8 +13,12 @@
 #      (scratch path .build-verify inside each package)
 #   2. scripts/build.sh with DERIVED_DATA_PATH=build/DerivedData-verify;
 #      Goals.app must exist and embed Contents/PlugIns/GoalsWidget.appex
-#   3. Entitlements of the appex: FAIL if com.apple.security.app-sandbox is
-#      present; the signing identifier (codesign -dv) is printed
+#   3. Entitlements (S1, 2026-12-16): FAIL if the APPEX lacks
+#      com.apple.security.app-sandbox=true (pkd rejects non-sandboxed
+#      plug-ins), FAIL if the APP carries app-sandbox (host stays
+#      non-sandboxed), FAIL if a Release build carries get-task-allow=true
+#      (step 2 builds ${CONFIG:-Debug}; the get-task-allow grade applies
+#      to Release only). Signing identifier (codesign -dv) is printed
 #   4. AppIntents metadata: FAIL if no Metadata.appintents exists in the appex
 #   5. Registration: pluginkit lists com.andrway.goals.widget (WARN if the
 #      app was not installed/registered yet - see scripts/install.sh)
@@ -101,17 +105,48 @@ else
   pass "step 2: build succeeded, Goals.app embeds GoalsWidget.appex ($APPEX)"
 fi
 
-echo "=== Step 3/6: appex entitlements (no app sandbox) ==="
-if [ -z "$APPEX" ] || [ ! -d "$APPEX" ]; then
-  fail "step 3: cannot check entitlements - appex missing (see step 2)"
+echo "=== Step 3/6: entitlements (S1: sandboxed appex, non-sandboxed app) ==="
+# codesign --entitlements human format:
+#   [Key] com.apple.security.app-sandbox
+#   [Value]
+#       [Bool] true
+# entitlement_true <file> <key-substring>: true iff the key carries [Bool] true.
+entitlement_true() {
+  grep -A2 "$2" "$1" 2>/dev/null | grep -q '\[Bool\] true'
+}
+if [ -z "$APPEX" ] || [ ! -d "$APPEX" ] || [ -z "$APP" ]; then
+  fail "step 3: cannot check entitlements - built app/appex missing (see step 2)"
 else
-  ent_file="$TMP_VERIFY/entitlements.txt"
-  codesign -d --entitlements - "$APPEX" >"$ent_file" 2>&1 || true
-  cat "$ent_file" || true
-  if grep -q 'com.apple.security.app-sandbox' "$ent_file"; then
-    fail "step 3: com.apple.security.app-sandbox entitlement present in GoalsWidget.appex"
+  appex_ent="$TMP_VERIFY/appex-entitlements.txt"
+  app_ent="$TMP_VERIFY/app-entitlements.txt"
+  codesign -d --entitlements - "$APPEX" >"$appex_ent" 2>&1 || true
+  codesign -d --entitlements - "$APP" >"$app_ent" 2>&1 || true
+  echo "--- appex entitlements ---"
+  cat "$appex_ent" || true
+  echo "--- app entitlements ---"
+  cat "$app_ent" || true
+  if entitlement_true "$appex_ent" 'com.apple.security.app-sandbox'; then
+    pass "step 3: GoalsWidget.appex carries com.apple.security.app-sandbox=true (pkd requires sandboxed plug-ins)"
   else
-    pass "step 3: no com.apple.security.app-sandbox entitlement in GoalsWidget.appex"
+    fail "step 3: GoalsWidget.appex LACKS com.apple.security.app-sandbox=true - pkd will reject it (plug-ins must be sandboxed)"
+  fi
+  if entitlement_true "$app_ent" 'com.apple.security.app-sandbox'; then
+    fail "step 3: Goals.app carries com.apple.security.app-sandbox=true - host app must stay non-sandboxed (S1)"
+  else
+    pass "step 3: Goals.app has no app-sandbox entitlement (non-sandboxed host, S1)"
+  fi
+  # get-task-allow: graded in Release only (step 2 builds ${CONFIG:-Debug};
+  # CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO should keep it out of both configs,
+  # but a Debug-only get-task-allow is not an S1 failure).
+  built_config="${CONFIG:-Debug}"
+  if entitlement_true "$appex_ent" 'get-task-allow' || entitlement_true "$app_ent" 'get-task-allow'; then
+    if [ "$built_config" = "Release" ]; then
+      fail "step 3: get-task-allow=true present in Release build (app or appex)"
+    else
+      warn "step 3: get-task-allow=true present in $built_config build (only graded in Release; re-run with CONFIG=Release to gate it)"
+    fi
+  else
+    pass "step 3: no get-task-allow=true entitlement in app or appex ($built_config build)"
   fi
   identifier_line="$(codesign -dv "$APPEX" 2>&1 | grep '^Identifier=' | head -n 1 || true)"
   if [ -n "$identifier_line" ]; then

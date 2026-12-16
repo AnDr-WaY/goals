@@ -5,6 +5,10 @@ import Foundation
 /// Implementations must be safe to call concurrently; GoalFileStore is the
 /// production implementation shared by the app and widget processes.
 public protocol GoalStoring: Sendable {
+    /// Failure recorded by the most recent load on this instance, if the
+    /// implementation records one; nil after a successful load. Default
+    /// for stores that do not record it: nil (see extension below).
+    var lastLoadFailure: GoalLoadFailure? { get }
     /// Loads the current list. GoalFileStore.load never throws (see GoalFileStore).
     func load() -> GoalList
     /// Persists the list. Throws GoalStoreError.writeFailed on I/O or encoding failure for GoalFileStore.
@@ -20,6 +24,9 @@ public protocol GoalStoring: Sendable {
 }
 
 extension GoalStoring {
+    /// Default lastLoadFailure: stores that do not record load failures report nil.
+    public var lastLoadFailure: GoalLoadFailure? { nil }
+
     /// Default mutate: load -> body -> save (see the protocol requirement).
     public func mutate<T>(_ body: (inout GoalList) throws -> T) throws -> T {
         var list = load()

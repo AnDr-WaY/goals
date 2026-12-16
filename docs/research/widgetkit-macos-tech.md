@@ -45,6 +45,18 @@ Locally sandboxd exists (subsystem com.apple.sandbox, TCC sandcastle lines seen)
 
 Sources: https://developer.apple.com/documentation/security/app-sandbox ; https://developer.apple.com/documentation/xcode/configuring-app-groups ; https://developer.apple.com/documentation/xcode/accessing-app-group-containers ; local codesign -d --entitlements - on Stats/Todoist/Developer appexes + /Applications appex scan (32/32 sandbox=true) run 2026-12-16; https://github.com/steipete/CodexBar/issues/1173
 
+### Resolution 2026-12-16 (design S1) — pkd evidence
+
+The v1 design (non-sandboxed appex, shared file under ~/Library/Application Support) is DISPROVEN on this machine (macOS 27.2.1, Xcode 27.3). Hard evidence from the unified log after installing v1:
+
+`pkd[79218] [com.apple.PlugInKit:discovery] rejecting; Ignoring mis-configured plugin at [/Users/andrway/Applications/Goals.app/Contents/PlugIns/GoalsWidget.appex]: plug-ins must be sandboxed`
+
+PlugInKit refuses to register ANY plug-in without the app-sandbox entitlement, so no non-sandboxed-appex design can reach chronod. Implemented instead (fix-wave 2b, S1): the widget extension is sandboxed (its entitlements carry ONLY com.apple.security.app-sandbox=true; generated Config/GoalsWidget.entitlements from project.yml), the host app stays non-sandboxed, ad-hoc signing and empty team unchanged, no App Group. The shared store moved into the widget extension sandbox container (~/Library/Containers/com.andrway.goals.widget/Data/Library/Application Support/Goals/goals.json): inside the sandboxed widget that path is its own Library/Application Support; the non-sandboxed host app writes the same physical path by convention. StoreLocation.shared order: (1) App Group if actually entitled (SecTask check; retained for a future team-signed iOS/App Store variant), (2) own Application Support if this process carries app-sandbox (the widget), (3) widget container by convention (the host app).
+
+Verified 2026-12-16 on this machine (Release build, build/DerivedData-sandbox-fix): codesign shows appex = app-sandbox only, app = no entitlements (no get-task-allow either); pluginkit -mAvvv lists exactly one plug-in at ~/Applications/Goals.app/...; no pkd sandbox rejection after install (last one 11:40:47, the old installed copy); chronod launched the GoalsWidget process by itself and the provider logged timeline requests with active=5 storeFailure=none reading the migrated container store, timeline/snapshot requests ending success; no extensionsPendingDescriptorRefetch or not-entitled lines and no sandbox deny on goals.json in the observation window. The system container on this machine (present since 11:25 that day, before the 2b run) adopted the app-created Goals/ directory in place (metadata plist updated in place, no containermanagerd error lines; a direct run of the appex binary prints An XPC Service cannot be run directly. and does not itself initialise a container); adoption of a purely app-precreated directory where no system container exists yet remains UNTESTED.
+
+Still unverified (owner manual steps): gallery visibility, first desktop placement, live toggle from a placed widget, editor visual/keyboard pass. Fallback A (team-signed App Group) is no longer needed for macOS unless a later placement failure proves otherwise.
+
 ## Q3. Ad-hoc signing and getting into the gallery
 
 Does chronod load ad-hoc (Sign to Run Locally, identity -) widgets? No Apple statement found [unverified]; CodexBar#1095's failure was a hand-wrapped SwiftPM executable appex (no Xcode extension target), not ad-hoc signing [community, verified by reading issue]. All local appexes are team-signed, so ad-hoc gallery loading on macOS 14–27 remains unproven — test with the first real build (Q8), fallback is team signing (BK3HJ95P86).
@@ -150,10 +162,10 @@ Sources: local runs: xcodegen --version, xcrun --find appintentsmetadataprocesso
 |---|---|---|---|
 | 1 | xcodegen generate (in repo root) | Goals.xcodeproj regenerated, Synchronized groups present | fix project.yml, regen; never hand-edit pbxproj |
 | 2 | xcodebuild -project Goals.xcodeproj -scheme Goals -configuration Debug build | appex embedded in Goals.app/Contents/PlugIns/GoalsWidget.appex; build log shows appintentsmetadataprocessor run for appex target | intent in package not linked — check appex dependencies (Q7) |
-| 3 | codesign -d --entitlements - <appex path> and codesign -dv <appex> | as designed: no app-sandbox key, Identifier=com.andrway.goals.widget | record actual keys; sandbox present = Q2 decision tree |
+| 3 | codesign -d --entitlements - <appex path> and codesign -dv <appex> | S1 (2026-12-16, supersedes v1): appex carries ONLY com.apple.security.app-sandbox=true, Identifier=com.andrway.goals.widget; app carries no entitlements | appex lacking sandbox = pkd rejection (Q2 resolution); app carrying sandbox = S1 violation |
 | 4 | cp -R <DerivedData>/Build/Products/Debug/Goals.app ~/Applications/Goals.app && open ~/Applications/Goals.app | app launches (editor window), goals.json created | fix launch/signing first |
 | 5 | pluginkit -mAvvv -i com.andrway.goals.widget | one match, + election, Path under ~/Applications | Q3 ladder steps 3–8 |
-| 6 | Seed a known goal in goals.json via app UI; quit app | file committed at ~/Library/Application Support/Goals/goals.json | store bug, not widget |
+| 6 | Seed a known goal in goals.json via app UI; quit app | S1: file committed at ~/Library/Containers/com.andrway.goals.widget/Data/Library/Application Support/Goals/goals.json | store bug, not widget |
 | 7 | Baseline logs: log show --last 5m --predicate 'process == "chronod"' --style compact | tail -20 | running, no Goals errors yet | note pid/format for later diff |
 | 8 | Manual: «Изменить виджеты» → add «Цели» Medium (Q4 RU steps) | widget on desktop/NC shows seeded goal | Q3 ladder; then Q2 deny check |
 | 9 | log show --last 10m --predicate 'process == "chronod" AND eventMessage CONTAINS "com.andrway.goals"' --style compact; same with process == "GoalsWidget"; sandbox deny predicates (Q2) | timeline/session lines for Goals; zero deny(1) file-read-data goals.json | blank widget + deny = Fallback A (Q2) |

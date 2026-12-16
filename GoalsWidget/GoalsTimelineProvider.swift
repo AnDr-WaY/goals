@@ -152,10 +152,10 @@ struct GoalsTimelineProvider: TimelineProvider {
         return "unknown(\(family.rawValue))"
     }
 
-    /// Whether the store recorded a load failure, when it can report one (`GoalFileStore`).
+    /// Whether the store recorded a load failure (protocol-level
+    /// `GoalStoring.lastLoadFailure`; GoalFileStore records, others nil).
     private static func loadFailureDescription(store: any GoalStoring) -> String {
-        guard let fileStore = store as? GoalFileStore else { return "unknown-store" }
-        switch fileStore.lastLoadFailure {
+        switch store.lastLoadFailure {
         case .none:
             return "none"
         case .some(.missing):

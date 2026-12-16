@@ -19,38 +19,112 @@ import Security
 /// ApplicationGroupIdentifier:) returns a formula URL for *any* group id,
 /// even though the container directory does not exist and creating it fails
 /// with EPERM. Treating "non-nil containerURL" as availability would send
-/// the unentitled app/widget (the configuration in project.yml: ad-hoc, no
-/// sandbox, no entitlements) to an unwritable path. Availability therefore
+/// the unentitled app/widget to an unwritable path. Availability therefore
 /// means: on macOS, the process's own entitlements (via SecTask) actually
 /// contain the group id — verified with a locally codesigned probe binary,
 /// where SecTaskCopyValueForEntitlement("com.apple.security.application-
 /// groups") returned the group array entitled and nil unentitled. On other
 /// platforms (iOS, where SecTask is unavailable and the sandbox enforces
 /// entitlements), a non-nil containerURL is taken as availability.
+///
+/// Shared-store invariant (S1, 2026-12-16): pkd rejects any plug-in without
+/// the app-sandbox entitlement ("plug-ins must be sandboxed"), so the
+/// widget extension is sandboxed and the app is not. The store therefore
+/// lives in the sandbox container of whichever process is sandboxed: the
+/// sandboxed widget sees it as its own Library/Application Support, and
+/// the non-sandboxed app addresses the *same physical path* by convention
+/// (~/Library/Containers/<widgetBundleID>/Data/Library/Application
+/// Support/<directory>). App Group support above stays for the future
+/// (iOS / App Store, team-signed) and takes precedence when entitled.
 public enum StoreLocation: Equatable, Sendable {
     /// App Group container subdirectory (used only when the entitlement is actually available to this process).
     case appGroup(groupID: String, directory: String)
     /// ~/Library/Application Support/<directory> (or the absolute path itself).
+    /// In a sandboxed process this resolves inside that process's own
+    /// sandbox container; explicit uses keep exactly this meaning.
     case applicationSupport(directory: String)
+    /// The widget extension's sandbox container, addressed by convention
+    /// from a non-sandboxed process:
+    /// ~/Library/Containers/<bundleID>/Data/Library/Application
+    /// Support/<directory> (absolute/tilde directory values honoured as in
+    /// applicationSupport). Used by \.shared in the host app.
+    case widgetContainer(bundleID: String, directory: String)
 
     /// App Group identifier shared by the app and the widget extension.
     public static let appGroupID: String = "group.com.andrway.goals"
+    /// Bundle identifier of the (sandboxed) widget extension; its sandbox
+    /// container hosts the shared store (see type doc invariant).
+    public static let widgetBundleID: String = "com.andrway.goals.widget"
     /// Subdirectory name under the container / Application Support.
     public static let directoryName: String = "Goals"
-    /// .appGroup(groupID: appGroupID, directory: directoryName) when that App Group is available to this process (see type doc), else .applicationSupport(directoryName).
+    /// Process-aware shared location, in order: (1) App Group when this
+    /// process is entitled to it; (2) own Library/Application Support when
+    /// this process carries the app-sandbox entitlement (the sandboxed
+    /// widget: that path *is* its container); (3) otherwise the widget
+    /// container by convention (the non-sandboxed app).
     public static let shared: StoreLocation = {
-        if availableContainerURL(forGroupID: StoreLocation.appGroupID) != nil {
-            return .appGroup(groupID: StoreLocation.appGroupID, directory: StoreLocation.directoryName)
-        }
-        return .applicationSupport(directory: StoreLocation.directoryName)
+        Self.resolveShared(
+            hasAppGroupEntitlement: availableContainerURL(forGroupID: StoreLocation.appGroupID) != nil,
+            hasAppSandboxEntitlement: processHasAppSandboxEntitlement()
+        )
     }()
+
+    /// Resolution order of \.shared with the entitlement probes injected:
+    /// appGroup -> applicationSupport (own sandbox container) ->
+    /// widgetContainer. Internal so tests can cover every branch without
+    /// a differently-entitled test runner.
+    static func resolveShared(hasAppGroupEntitlement: Bool, hasAppSandboxEntitlement: Bool) -> StoreLocation {
+        if hasAppGroupEntitlement {
+            return .appGroup(groupID: appGroupID, directory: directoryName)
+        }
+        if hasAppSandboxEntitlement {
+            return .applicationSupport(directory: directoryName)
+        }
+        return .widgetContainer(bundleID: widgetBundleID, directory: directoryName)
+    }
+
+    /// True when this process carries com.apple.security.app-sandbox.
+    /// On macOS via SecTask; elsewhere (iOS) processes are sandboxed by
+    /// the platform, so this is true by construction.
+    static func processHasAppSandboxEntitlement() -> Bool {
+        #if os(macOS)
+        guard let task = SecTaskCreateFromSelf(nil) else { return false }
+        guard let value = SecTaskCopyValueForEntitlement(
+            task,
+            "com.apple.security.app-sandbox" as CFString,
+            nil
+        ) else { return false }
+        if let flag = value as? Bool { return flag }
+        if let number = value as? NSNumber { return number.boolValue }
+        return false
+        #else
+        return true
+        #endif
+    }
+
+    /// Pure path construction for .widgetContainer (no directory creation):
+    /// <home>/Library/Containers/<bundleID>/Data/Library/Application
+    /// Support[/<directory>], honouring absolute/tilde directory values via
+    /// resolved(base:directory:). Internal for temp-home unit tests.
+    static func widgetContainerDirectoryURL(homeDirectory: URL, bundleID: String, directory: String) -> URL {
+        let base = homeDirectory
+            .appendingPathComponent("Library", isDirectory: true)
+            .appendingPathComponent("Containers", isDirectory: true)
+            .appendingPathComponent(bundleID, isDirectory: true)
+            .appendingPathComponent("Data", isDirectory: true)
+            .appendingPathComponent("Library", isDirectory: true)
+            .appendingPathComponent("Application Support", isDirectory: true)
+        return resolved(base: base, directory: directory)
+    }
 
     /// Resolved directory URL. Creates intermediate directories on access (best effort, see type doc).
     ///
     /// appGroup -> available container URL/directory (falls back to
     /// Application Support when the container is unavailable to this
     /// process); applicationSupport -> ~/Library/Application
-    /// Support/directory. Absolute directory values are honoured as-is.
+    /// Support/directory; widgetContainer -> ~/Library/Containers/
+    /// <bundleID>/Data/Library/Application Support/directory under this
+    /// process's home. Absolute directory values are honoured as-is.
     public var directoryURL: URL {
         let url: URL
         switch self {
@@ -62,6 +136,12 @@ public enum StoreLocation: Equatable, Sendable {
             }
         case let .applicationSupport(directory):
             url = Self.resolved(base: Self.applicationSupportBase(), directory: directory)
+        case let .widgetContainer(bundleID, directory):
+            url = Self.widgetContainerDirectoryURL(
+                homeDirectory: URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true),
+                bundleID: bundleID,
+                directory: directory
+            )
         }
         Self.ensureDirectory(at: url)
         return url
