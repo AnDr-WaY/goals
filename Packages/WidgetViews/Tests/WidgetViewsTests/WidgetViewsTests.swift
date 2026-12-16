@@ -159,6 +159,26 @@ final class WidgetViewsTests: XCTestCase {
         XCTAssertEqual(GoalsLayout.moreCount(activeCount: 16, rowsShown: split.dated.count + split.undated.count), 4)
     }
 
+    func testLargeFooterDroppedOnlyAtFullStack() {
+        // Calibrated 344x344 macOS frame: 6 upcoming + completed rows fill
+        // the 320 pt content budget, so the footer yields; other stacks keep it.
+        XCTAssertFalse(GoalsLayout.largeFooterVisible(moreCount: 7, upcomingShown: 6, completedShown: 2))
+        XCTAssertTrue(GoalsLayout.largeFooterVisible(moreCount: 1, upcomingShown: 6, completedShown: 0))
+        XCTAssertTrue(GoalsLayout.largeFooterVisible(moreCount: 2, upcomingShown: 5, completedShown: 2))
+        XCTAssertFalse(GoalsLayout.largeFooterVisible(moreCount: 0, upcomingShown: 3, completedShown: 0))
+    }
+
+    func testExtraLargeFooterDroppedOnlyAtFullColumns() {
+        // Calibrated 704x344 macOS frame: dated column at its 8-row cap, or
+        // right column 4 undated + 3 completed beside dated rows, fills the
+        // 320 pt content budget; undated-only (wide left column) keeps it.
+        XCTAssertFalse(GoalsLayout.extraLargeFooterVisible(moreCount: 1, datedShown: 8, undatedShown: 4, completedShown: 3))
+        XCTAssertFalse(GoalsLayout.extraLargeFooterVisible(moreCount: 3, datedShown: 2, undatedShown: 4, completedShown: 3))
+        XCTAssertTrue(GoalsLayout.extraLargeFooterVisible(moreCount: 1, datedShown: 0, undatedShown: 4, completedShown: 2))
+        XCTAssertTrue(GoalsLayout.extraLargeFooterVisible(moreCount: 2, datedShown: 4, undatedShown: 1, completedShown: 2))
+        XCTAssertFalse(GoalsLayout.extraLargeFooterVisible(moreCount: 0, datedShown: 4, undatedShown: 1, completedShown: 0))
+    }
+
     // MARK: - Plural resolution (in-process, explicit locales)
 
     func testRussianPluralFormsAreCorrectAndDistinct() {

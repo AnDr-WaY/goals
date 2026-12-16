@@ -14,7 +14,7 @@ troubleshooting ladder, Q4 log predicates, Q8 verification matrix).
 | App/ | macOS app «Цели»: editor window, deep links goals://editor / goals://add |
 | GoalsWidget/ | @main WidgetBundle, TimelineProvider (now + next 7 midnights, policy .atEnd, snapshot limit 12), family switch |
 | Packages/GoalsCore | model, JSON store, queries, date labels, deep links, WidgetReloader.kind = "GoalsWidget" |
-| Packages/WidgetViews | pure SwiftUI widget views for 4 families, ToggleGoalDoneIntent, samples, ru/en catalogs, PNG snapshot tests |
+| Packages/WidgetViews | pure SwiftUI widget views for 4 families, ToggleGoalDoneIntent, samples, ru/en catalogs, PNG snapshot tests (56 PNGs at the calibrated macOS frames) |
 | scripts/ | build.sh, install.sh, open.sh, logs.sh, make-icon.swift, verify.sh |
 | docs/research/ | the two research docs above; new decisions belong here |
 
@@ -100,6 +100,14 @@ the current wave; do not edit them from a code zone.
   must be fast: GoalStoring.mutate (GoalFileStore's locked override),
   reloadTimelines, return. EditorModel persists through the same protocol
   mutate — no "as? GoalFileStore" casts in consumers.
+- Reload coalescing (2026-12-16, EditorModel): every successful save reloads
+  widgets immediately AND (re)schedules ONE trailing reload ~2 s after the
+  last edit/save (previous trailing task cancelled on new edits) because
+  chronod throttles burst reloads in the foreground
+  (externalRequestTimelineReloadFilter); GoalsApp also calls
+  handleResignActive() on willResignActiveNotification, which reloads once
+  when the last save is within the trailing window. Tests inject
+  reloadAction: (counter) instead of touching WidgetKit.
 
 ## Rules (hard)
 
@@ -144,12 +152,17 @@ the current wave; do not edit them from a code zone.
   from a placed widget, editor visual/keyboard pass (owner steps in
   README), and adoption of a purely app-precreated container directory
   where the system never created one (this Mac container existed since
-  11:25, before the 2b run). macOS point sizes (Q1) still uncalibrated.
+  11:25, before the 2b run). macOS point sizes (Q1) calibrated 2026-12-16
+  (see below).
 - Ad-hoc-signed widget appearing in the gallery is likewise unverified (Q3);
   check pluginkit election (+ = used) before debugging views.
-- macOS widget point sizes are unpublished by Apple (Q1): snapshot constants
-  in tests are provisional (iOS-measured stand-ins). Calibrate from the real
-  desktop frame after first placement; keep frames out of production views.
+- macOS widget point sizes (Q1): CALIBRATED 2026-12-16 from chronod's own
+  cache file names when the owner placed the widget (macOS 27.2.1):
+  small 164x164, medium 344x164, large 344x344, extraLargeLandscape
+  704x344, corner radius 27.88. Snapshot constants in tests use these
+  (MacOSSnapshotFrame); iOS stand-ins (170x170, 364x170, 364x382, 795x379)
+  remain only as a comment there. Apple publishes no point sizes, so other
+  macOS versions/displays may differ — keep frames out of production views.
 - Deferred v1 risk: dueDate is stored as the instant of local midnight, so
   changing time zone can shift a goal by ±1 day. Not fixed in v1 (needs a
   calendar-date-without-time representation).

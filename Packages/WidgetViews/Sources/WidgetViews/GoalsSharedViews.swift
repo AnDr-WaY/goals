@@ -17,6 +17,30 @@ enum GoalsLayout {
         Array(snapshot.completed.prefix(2))
     }
 
+    /// Large overflow footer visibility, calibrated to the real macOS
+    /// frame (344x344 pt, content budget 320 pt after 12 pt padding on
+    /// each side): 6 upcoming rows + hairline + 2 completed rows already
+    /// fill the budget, so the "+ N more" footer is dropped only for that
+    /// full stack (the header chip still shows the active count). All
+    /// other large stacks keep the footer.
+    static func largeFooterVisible(moreCount: Int, upcomingShown: Int, completedShown: Int) -> Bool {
+        moreCount > 0 && !(upcomingShown >= 6 && completedShown > 0)
+    }
+
+    /// Extra-large overflow footer visibility, calibrated to the real
+    /// macOS frame (704x344 pt, content budget 320 pt): a dated column at
+    /// its 8-row cap, or a right column with 4 undated + 3 completed rows
+    /// beside a dated column, already fills the budget under the header,
+    /// so the footer is dropped for those full stacks only (the header
+    /// chip still shows the active count). Undated-only snapshots put the
+    /// undated rows in the wide left column, a short stack, and keep it.
+    static func extraLargeFooterVisible(moreCount: Int, datedShown: Int, undatedShown: Int, completedShown: Int) -> Bool {
+        guard moreCount > 0 else { return false }
+        let leftAtMax = datedShown >= 8
+        let rightAtMax = undatedShown >= 4 && completedShown >= 3 && datedShown > 0
+        return !leftAtMax && !rightAtMax
+    }
+
     /// Extra-large columns: dated upcoming (status != .undated, max 8) and
     /// undated upcoming (max 4), preserving snapshot order (Section 2.10).
     static func extraLargeSplit(_ snapshot: GoalSnapshot) -> (dated: [GoalViewItem], undated: [GoalViewItem]) {

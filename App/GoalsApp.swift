@@ -49,7 +49,8 @@ struct GoalsApp: App {
     }
 
     /// Registers process-lifetime notifications once: load the store at launch,
-    /// flush pending edits on termination, reload from disk on activation
+    /// flush pending edits on termination, reload from disk on activation,
+    /// and one trailing widget reload on resign-active after a recent save
     /// (widget toggles become visible; the model itself guards pending edits/focus).
     init() {
         model.loadIfNeeded()
@@ -60,6 +61,13 @@ struct GoalsApp: App {
             queue: .main
         ) { _ in
             MainActor.assumeIsolated { sharedModel.commitNow() }
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { sharedModel.handleResignActive() }
         }
         NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification,

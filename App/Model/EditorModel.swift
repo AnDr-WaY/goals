@@ -72,6 +72,13 @@ public final class EditorModel {
 
     private let store: any GoalStoring
     private let reloadWidgetsEnabled: Bool
+    /// Test injection: when set, widget reloads go through this closure
+    /// instead of WidgetReloader (no real WidgetCenter calls from tests).
+    private let reloadAction: (() -> Void)?
+    /// Trailing-reload window in seconds (default 2): a burst of saves whose
+    /// immediate reloads chronod throttled still ends with one final reload
+    /// this long after the last edit/save.
+    private let trailingReloadDelay: TimeInterval
     private let saveDelay: Duration
     private let now: @Sendable () -> Date
     private let logger = Logger(subsystem: "com.andrway.goals", category: "editor")
@@ -101,21 +108,31 @@ public final class EditorModel {
     private var draftAnchors: [UUID: DraftAnchor] = [:]
     private var draftOrder: [UUID] = []
     private var saveTask: Task<Void, Never>?
+    private var trailingReloadTask: Task<Void, Never>?
+    /// When the last successful commit landed (injected clock), for the
+    /// resign-active trailing reload.
+    private var lastSuccessfulSaveAt: Date?
     private var didLoad = false
 
     /// True while edits wait for the debounced flush.
     public var hasPendingEdits: Bool { !pending.isEmpty }
 
-    /// Creates the model. reloadWidgets false is for tests (no WidgetKit calls).
+    /// Creates the model. reloadWidgets false is for tests (no WidgetKit calls);
+    /// reloadAction, when set, replaces the WidgetReloader call entirely
+    /// (counter injection for tests) and implies no WidgetKit calls.
     public init(
         store: any GoalStoring = GoalFileStore(),
         reloadWidgets: Bool = true,
         saveDelay: Duration = .milliseconds(300),
+        trailingReloadDelay: TimeInterval = 2,
+        reloadAction: (() -> Void)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.store = store
         self.reloadWidgetsEnabled = reloadWidgets
         self.saveDelay = saveDelay
+        self.trailingReloadDelay = trailingReloadDelay
+        self.reloadAction = reloadAction
         self.now = now
     }
 
@@ -172,6 +189,9 @@ public final class EditorModel {
     public func load() {
         saveTask?.cancel()
         saveTask = nil
+        trailingReloadTask?.cancel()
+        trailingReloadTask = nil
+        lastSuccessfulSaveAt = nil
         pending = [:]
         pendingOrder = []
         draftAnchors = [:]
@@ -353,9 +373,9 @@ public final class EditorModel {
             pendingOrder.removeAll { pending[$0] == nil }
             lastError = nil
             refreshRows(from: returned)
-            if reloadWidgetsEnabled {
-                WidgetReloader.reloadAll()
-            }
+            lastSuccessfulSaveAt = now()
+            reloadWidgetsNow()
+            scheduleTrailingReload()
         } catch {
             lastError = String(describing: error)
             logger.error("Editor commit failed: \(String(describing: error), privacy: .public)")
@@ -453,7 +473,49 @@ public final class EditorModel {
         pending[id] = change
     }
 
+    /// Reloads widgets now: the injected action when present (tests), else
+    /// WidgetReloader when reloadWidgets is enabled. Immediate reloads stay
+    /// the norm after every save; the trailing reload below is the backstop
+    /// for bursts chronod throttled (externalRequestTimelineReloadFilter).
+    private func reloadWidgetsNow() {
+        if let reloadAction {
+            reloadAction()
+        } else if reloadWidgetsEnabled {
+            WidgetReloader.reloadAll()
+        }
+    }
+
+    /// (Re)schedules the single trailing reload trailingReloadDelay after
+    /// the last edit/save: cancels the previous trailing task, so a burst
+    /// of quick toggles produces exactly one late reload with the final
+    /// state (called from scheduleSave and after every successful commit).
+    private func scheduleTrailingReload() {
+        trailingReloadTask?.cancel()
+        let delay = trailingReloadDelay
+        trailingReloadTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(max(0, Int(delay * 1000))))
+            guard !Task.isCancelled else { return }
+            trailingReloadTask = nil
+            reloadWidgetsNow()
+        }
+    }
+
+    /// App resigns active (wired in GoalsApp): when the last successful save
+    /// landed within the trailing window, reload once now instead of waiting
+    /// for the trailing task (which is cancelled; the save timestamp is
+    /// consumed so a repeat call does not reload again).
+    public func handleResignActive() {
+        guard let lastSuccessfulSaveAt else { return }
+        let age = now().timeIntervalSince(lastSuccessfulSaveAt)
+        guard age >= 0, age <= trailingReloadDelay else { return }
+        trailingReloadTask?.cancel()
+        trailingReloadTask = nil
+        self.lastSuccessfulSaveAt = nil
+        reloadWidgetsNow()
+    }
+
     /// (Re)schedules the debounced flush; rapid edits coalesce into one commit.
+    /// Also (re)schedules the trailing reload after this last edit.
     private func scheduleSave() {
         saveTask?.cancel()
         let delay = saveDelay
@@ -462,5 +524,6 @@ public final class EditorModel {
             guard !Task.isCancelled else { return }
             commitNow()
         }
+        scheduleTrailingReload()
     }
 }

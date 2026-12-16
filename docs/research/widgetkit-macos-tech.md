@@ -8,16 +8,20 @@ Confidence tags: [verified locally] = ran here; [Apple docs]; [community]; [unve
 Apple does not publish point sizes. WidgetFamily docs say sizes vary across devices and content should avoid fixed values [Apple docs]. HIG gives only proportions (medium = small height, ~2x width; large = medium width, a little over 2x small height; extra-large ~2x large width, slightly shorter) [Apple docs], and a context table: systemExtraLarge is supported on Mac (Desktop + Notification Center), systemExtraLargePortrait is listed as Not supported on Mac [Apple docs, HIG]. systemExtraLargePortrait DocC (macOS 27.0+) contradicts HIG and says it can appear on the macOS Desktop [Apple docs] — conflicting sources; availability macOS 27 also exceeds our 14.0 target. Verdict: exclude systemExtraLargePortrait from supportedFamilies; confidence medium (conflict flagged).
 Margins: system applies default content margins on all platforms; exact macOS-vs-iOS margin values are not published [unverified]. Do not depend on them: disable via configuration contentMarginsDisabled() (present in macOS 27.3 SDK interface) [verified locally] or set explicit padding, and keep layout flexible (family switch + GeometryReader-free stacks).
 
-Best-available measured sizes are iOS/iPad only (GeometryReader measurements, SimonBS table) [community]. Use this single constants table for snapshots until calibrated on the real desktop (see Q8 step: measure the placed widget once, then fix constants):
+### Calibration 2026-12-16 (measured macOS frames, macOS 27.2.1)
 
-| Family | iPhone 13 measured | iPad Pro 11/12.9 measured | Snapshot constant to use (pt) | @2x px | Confidence |
-|---|---|---|---|---|---|
-| systemSmall | 158x158 | 155x155 / 170x170 | 170x170 | 340x340 | low for macOS |
-| systemMedium | 338x158 | 342x155 / 379x170 | 364x170 | 728x340 | low for macOS |
-| systemLarge | 338x354 | 342x342 / 379x379 | 364x382 | 728x764 | low for macOS |
-| systemExtraLarge | n/a | 716x342 / 795x379 | 795x379 | 1590x758 | low for macOS |
+CALIBRATED on this Mac (macOS 27.2.1, build 26B131): when the owner placed the widget on the desktop, chronod itself recorded the real frames in its cache file names under `~/Library/Containers/com.andrway.goals.widget/Data/SystemData/com.apple.chrono/{timelines,snapshots,placeholders}/GoalsWidget/` — e.g. `systemExtraLargeLandscape704.00w-344.00h-27.88r-….chrono-timeline`. These file names are the ground truth (system-measured, not screenshot-estimated). Verified by the integrator 2026-12-16 with `ls` on that directory.
 
-Record the true macOS frame after first placement (screenshot pixel width / 2, or widget window frame) and update the constants; views must not hard-code frames outside the snapshot harness, so a wrong constant only skews PNGs, not layout.
+| Family | Measured macOS frame (pt) | Snapshot constant (pt) | @2x px | Corner radius in file name |
+|---|---|---|---|---|
+| systemSmall | 164x164 | 164x164 | 328x328 | 27.88 |
+| systemMedium | 344x164 | 344x164 | 688x328 | 27.88 |
+| systemLarge | 344x344 | 344x344 | 688x688 | 27.88 |
+| systemExtraLarge (Landscape on Mac) | 704x344 | 704x344 | 1408x688 | 27.88 |
+
+The snapshot harness (`MacOSSnapshotFrame` in WidgetSnapshotTests.swift) now renders at exactly these sizes; the previous iOS/iPad stand-ins (170x170, 364x170, 364x382, 795x379 — SimonBS GeometryReader measurements [community]) survive only as a comment in that file and must not drive macOS layout decisions. Caveat: these frames are measured on macOS 27.2.1 on this Mac; Apple still publishes no point sizes, so other macOS versions/displays may differ — keep production views frame-free (the constants live only in the snapshot harness) so a different frame only skews PNGs, not layout. Note the real heights are shorter than the iOS stand-ins (large 344 vs 382, extraLarge 344 vs 379): at the true frames the fullest stacks (XL 8 dated + caption + footer; large 6 upcoming + 2 completed + footer) left zero slack against the 12 pt padding, so the "+ N more" footer is now dropped for exactly those full stacks (GoalsLayout.largeFooterVisible / extraLargeFooterVisible, unit-tested; header chip still shows the active count). Row caps otherwise unchanged, so the provider snapshot limit stays 12 (XL maximum 8 dated + 4 undated).
+
+Reload coalescing note (same calibration pass): chronod throttles burst reloads while the app is foreground (`externalRequestTimelineReloadFilter … Throttling additional refresh request`, observed 2026-12-16 while the owner checked off 4 goals in the editor). EditorModel therefore keeps the immediate reload after every save and adds ONE trailing reload ~2 s after the last edit/save (previous trailing task cancelled on new edits), plus one trailing-window reload when the app resigns active after a recent save (handleResignActive, wired in GoalsApp).
 
 Sources: https://developer.apple.com/documentation/widgetkit/widgetfamily ; https://developer.apple.com/design/human-interface-guidelines/widgets.md (context table + proportions); https://raw.githubusercontent.com/simonbs/ios-widget-sizes/main/README.md ; SDK grep, macosx27.3 WidgetKit.swiftinterface (WidgetFamily cases, contentMarginsDisabled) run locally.
 

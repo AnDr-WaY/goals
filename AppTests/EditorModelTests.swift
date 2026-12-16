@@ -27,6 +27,13 @@ private final class ProbeStore: GoalStoring, @unchecked Sendable {
     }
 }
 
+/// Reload-injection counter: EditorModel(reloadAction:) calls increment it
+/// instead of touching WidgetKit.
+private final class ReloadCounter: @unchecked Sendable {
+    private(set) var count = 0
+    func increment() { count += 1 }
+}
+
 @MainActor
 final class EditorModelTests: XCTestCase {
     private var dir: URL!
@@ -412,5 +419,61 @@ final class EditorModelTests: XCTestCase {
         model.removeIfEmpty(id: a.id)
         model.commitNow()
         XCTAssertTrue(store.load().goals.isEmpty, "blur deletes the whitespace-only goal")
+    }
+
+    // MARK: - Widget reload coalescing (injected counter, no WidgetKit)
+
+    /// Model wired to a reload counter with a short trailing window.
+    private func countingModel(_ counter: ReloadCounter, trailingDelay: TimeInterval) -> EditorModel {
+        let clock = self.clock!
+        return EditorModel(store: probe, reloadWidgets: false, saveDelay: .milliseconds(40),
+                           trailingReloadDelay: trailingDelay, reloadAction: { counter.increment() },
+                           now: { clock.current })
+    }
+
+    func test29_saveReloadsImmediatelyThenOnceTrailing() async throws {
+        let counter = ReloadCounter()
+        let m = countingModel(counter, trailingDelay: 0.15)
+        let a = goal("A")
+        try seed([a]); m.load()
+        m.setText("A2", for: a.id)
+        try await settle()   // debounce commits (immediate reload), trailing fires after
+        XCTAssertEqual(store.load()[a.id]?.text, "A2")
+        XCTAssertEqual(counter.count, 2, "one immediate reload after the save + one trailing reload")
+    }
+
+    func test30_burstOfSavesCoalescesToSingleTrailingReload() async throws {
+        let counter = ReloadCounter()
+        let m = countingModel(counter, trailingDelay: 0.15)
+        let a = goal("A")
+        try seed([a]); m.load()
+        for i in 1...3 {
+            m.setText("edit \(i)", for: a.id)
+            m.commitNow()
+        }
+        XCTAssertEqual(counter.count, 3, "each save reloads immediately")
+        try await settle()
+        XCTAssertEqual(counter.count, 4, "exactly one trailing reload after the burst, not one per edit")
+        XCTAssertEqual(store.load()[a.id]?.text, "edit 3")
+    }
+
+    func test31_resignActiveReloadsOnceOnlyAfterRecentSave() throws {
+        let counter = ReloadCounter()
+        let m = countingModel(counter, trailingDelay: 2)
+        let a = goal("A")
+        try seed([a]); m.load()
+        m.setText("A2", for: a.id)
+        m.commitNow()
+        XCTAssertEqual(counter.count, 1)
+        m.handleResignActive()
+        XCTAssertEqual(counter.count, 2, "resign within the trailing window reloads once now")
+        m.handleResignActive()
+        XCTAssertEqual(counter.count, 2, "the recent-save timestamp is consumed")
+        m.setText("A3", for: a.id)
+        m.commitNow()
+        XCTAssertEqual(counter.count, 3)
+        clock.advance(3)   // beyond the 2 s trailing window (fake clock)
+        m.handleResignActive()
+        XCTAssertEqual(counter.count, 3, "no resign reload when the last save is stale")
     }
 }

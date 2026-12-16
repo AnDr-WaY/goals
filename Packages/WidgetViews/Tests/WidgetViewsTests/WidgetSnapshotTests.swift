@@ -24,7 +24,22 @@ private func renderPNG<V: View>(_ view: V) -> (data: Data, pixelsWide: Int, pixe
 }
 
 /// PNG snapshot renders for every size x state x scheme, written under
-/// build/snapshots/widget in the repo (Q1 point sizes, provisional).
+/// build/snapshots/widget in the repo at the measured macOS frames below.
+///
+/// Measured macOS widget frames in points (Q1 calibrated 2026-12-16 from
+/// chronod file names on macOS 27.2.1). iOS stand-ins kept only as a
+/// comment: small 170x170, medium 364x170, large 364x382, extraLarge 795x379.
+private enum MacOSSnapshotFrame {
+    static let smallWidth: CGFloat = 164
+    static let smallHeight: CGFloat = 164
+    static let mediumWidth: CGFloat = 344
+    static let mediumHeight: CGFloat = 164
+    static let largeWidth: CGFloat = 344
+    static let largeHeight: CGFloat = 344
+    static let extraLargeWidth: CGFloat = 704
+    static let extraLargeHeight: CGFloat = 344
+}
+
 final class WidgetSnapshotTests: XCTestCase {
 
     private var calendar: Calendar { Calendar(identifier: .gregorian) }
@@ -137,28 +152,28 @@ final class WidgetSnapshotTests: XCTestCase {
 
     @MainActor
     func testSnapshotsSmall() throws {
-        try checkSize(name: "small", width: 170, height: 170) { snap, _ in
+        try checkSize(name: "small", width: MacOSSnapshotFrame.smallWidth, height: MacOSSnapshotFrame.smallHeight) { snap, _ in
             AnyView(SmallGoalsView(snapshot: snap))
         }
     }
 
     @MainActor
     func testSnapshotsMedium() throws {
-        try checkSize(name: "medium", width: 364, height: 170) { snap, interactive in
+        try checkSize(name: "medium", width: MacOSSnapshotFrame.mediumWidth, height: MacOSSnapshotFrame.mediumHeight) { snap, interactive in
             AnyView(MediumGoalsView(snapshot: snap, isInteractive: interactive))
         }
     }
 
     @MainActor
     func testSnapshotsLarge() throws {
-        try checkSize(name: "large", width: 364, height: 382) { snap, interactive in
+        try checkSize(name: "large", width: MacOSSnapshotFrame.largeWidth, height: MacOSSnapshotFrame.largeHeight) { snap, interactive in
             AnyView(LargeGoalsView(snapshot: snap, isInteractive: interactive))
         }
     }
 
     @MainActor
     func testSnapshotsExtraLarge() throws {
-        try checkSize(name: "extraLarge", width: 795, height: 379) { snap, interactive in
+        try checkSize(name: "extraLarge", width: MacOSSnapshotFrame.extraLargeWidth, height: MacOSSnapshotFrame.extraLargeHeight) { snap, interactive in
             AnyView(ExtraLargeGoalsView(snapshot: snap, isInteractive: interactive))
         }
     }
@@ -169,10 +184,10 @@ final class WidgetSnapshotTests: XCTestCase {
     func testInteractiveRendersNonNil() throws {
         let snap = snapshot(for: .populated)
         let cases: [(String, CGFloat, CGFloat, AnyView)] = [
-            ("small", 170, 170, AnyView(SmallGoalsView(snapshot: snap))),
-            ("medium", 364, 170, AnyView(MediumGoalsView(snapshot: snap, isInteractive: true))),
-            ("large", 364, 382, AnyView(LargeGoalsView(snapshot: snap, isInteractive: true))),
-            ("extraLarge", 795, 379, AnyView(ExtraLargeGoalsView(snapshot: snap, isInteractive: true))),
+            ("small", MacOSSnapshotFrame.smallWidth, MacOSSnapshotFrame.smallHeight, AnyView(SmallGoalsView(snapshot: snap))),
+            ("medium", MacOSSnapshotFrame.mediumWidth, MacOSSnapshotFrame.mediumHeight, AnyView(MediumGoalsView(snapshot: snap, isInteractive: true))),
+            ("large", MacOSSnapshotFrame.largeWidth, MacOSSnapshotFrame.largeHeight, AnyView(LargeGoalsView(snapshot: snap, isInteractive: true))),
+            ("extraLarge", MacOSSnapshotFrame.extraLargeWidth, MacOSSnapshotFrame.extraLargeHeight, AnyView(ExtraLargeGoalsView(snapshot: snap, isInteractive: true))),
         ]
         for (name, width, height, view) in cases {
             let content = ZStack {

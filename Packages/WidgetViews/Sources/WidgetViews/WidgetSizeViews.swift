@@ -84,7 +84,9 @@ public struct MediumGoalsView: View {
 /// systemLarge content: header Link, up to 6 upcoming rows with toggles,
 /// then (whenever any completed goals exist) a hairline and up to 2 muted
 /// completed rows, plus a "+ N more" footer on overflow (Section 2.9 as
-/// amended by the 2026-12-16 addendum in the UX spec).
+/// amended by the 2026-12-16 addendum in the UX spec) — except at the
+/// full 6+completed stack, which fills the calibrated 344 pt height
+/// (see GoalsLayout.largeFooterVisible).
 public struct LargeGoalsView: View {
     private let snapshot: GoalSnapshot
     private let isInteractive: Bool
@@ -133,7 +135,7 @@ public struct LargeGoalsView: View {
                     }
                 }
             }
-            if more > 0 {
+            if GoalsLayout.largeFooterVisible(moreCount: more, upcomingShown: rows.count, completedShown: completed.count) {
                 GoalsFooterView(moreCount: more)
             }
         }
@@ -207,7 +209,7 @@ public struct ExtraLargeGoalsView: View {
                 }
                 .frame(maxHeight: .infinity, alignment: .topLeading)
             }
-            if more > 0 {
+            if GoalsLayout.extraLargeFooterVisible(moreCount: more, datedShown: split.dated.count, undatedShown: split.undated.count, completedShown: completed.count) {
                 GoalsFooterView(moreCount: more)
             }
         }
