@@ -17,6 +17,22 @@
         }
       }
     },
+    "action.dismiss": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть"
+          }
+        }
+      }
+    },
     "app.title": {
       "localizations": {
         "en": {
@@ -157,6 +173,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Выполненные · %lld"
+          }
+        }
+      }
+    },
+    "editor.store.corrupt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The goals file was damaged and could not be read — the list is empty. Before it is first overwritten, a copy of the damaged file is saved next to it (suffix .corrupt-<timestamp>)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл целей повреждён и не прочитан — список пуст. Перед первой перезаписью рядом будет сохранена копия повреждённого файла (суффикс .corrupt-<дата>)."
           }
         }
       }

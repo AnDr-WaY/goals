@@ -106,7 +106,13 @@ the current wave; do not edit them from a code zone.
   so new .swift files under App/ or GoalsWidget/ need no regeneration.
 - NEVER launch or install the app from build/DerivedData. Install only via
   scripts/install.sh to ~/Applications/Goals.app — registrations pointing
-  at DerivedData hashes go stale on clean builds.
+  at DerivedData hashes go stale on clean builds. Every scripts/build.sh /
+  verify.sh run registers its own build copy with LaunchServices/PlugInKit
+  (xcodebuild's RegisterWithLaunchServices): copies under build/ show up in
+  `pluginkit -m -D -p com.apple.widgetkit-extension -v` and PlugInKit
+  resolves by registration time, so re-run install.sh after the last build
+  and drop stale copies with `pluginkit -r <Path>` (install.sh and verify.sh
+  step 5 list them with the command; they remove nothing).
 - NEVER killall, sudo, or daemon restarts from agent scripts. killall
   chronod exists only as a manual human step in the Q3 ladder (README).
   install.sh deliberately avoids sudo/killall; keep it that way.

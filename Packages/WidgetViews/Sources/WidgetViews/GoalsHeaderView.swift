@@ -31,6 +31,7 @@ struct GoalsHeaderContent: View {
             Text("widget.header", bundle: .module)
                 .font(.headline.weight(.semibold))
                 .foregroundStyle(Color.primary)
+                .lineLimit(1)
                 .widgetAccentable()
             Spacer(minLength: 8)
             chip
@@ -39,12 +40,18 @@ struct GoalsHeaderContent: View {
 
     /// Counter chip: red overdue phrase when anything is overdue, else the
     /// plain active count; no chip when nothing is active (spec Section 2.4).
+    /// The chip is always one line at its ideal width: a long phrase (a
+    /// four-digit count) shrinks the title instead of wrapping the capsule
+    /// onto a second line, which would grow the header and push the rows
+    /// down on every reload.
     @ViewBuilder
     private var chip: some View {
         if snapshot.overdueCount > 0 {
             Text(GoalsStrings.overdueCount(snapshot.overdueCount))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Color.red)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(Color.red.opacity(0.12), in: Capsule())
@@ -52,6 +59,8 @@ struct GoalsHeaderContent: View {
             Text("\(snapshot.activeCount)")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Color.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(Color.secondary.opacity(0.15), in: Capsule())

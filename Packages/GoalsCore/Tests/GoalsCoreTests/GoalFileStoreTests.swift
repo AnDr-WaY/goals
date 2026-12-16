@@ -166,6 +166,125 @@ final class GoalFileStoreTests: XCTestCase {
         }
     }
 
+    // MARK: - Quarantine of an undecodable file
+
+    /// A write that follows a corrupt load must not destroy the undecodable
+    /// bytes: mutate() copies them to goals.json.corrupt-<stamp> first.
+    func testMutateOverCorruptFileKeepsRecoverableCopy() throws {
+        let corrupt = Data(#"{"schemaVersion":1,"goals":[{"text":"recover me""#.utf8)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        try corrupt.write(to: store.fileURL)
+        XCTAssertEqual(store.load(), GoalList.empty)
+        guard case .corrupt = store.lastLoadFailure else { return XCTFail("expected .corrupt") }
+
+        _ = try store.mutate { $0.add(text: "New", calendar: T.moscow, now: T.now) }
+
+        XCTAssertEqual(store.load().goals.map(\.text), ["New"])
+        XCTAssertNil(store.lastLoadFailure)
+        let copies = quarantineCopies()
+        XCTAssertEqual(copies.count, 1)
+        let copy = try XCTUnwrap(copies.first, "expected one goals.json.corrupt-* copy")
+        XCTAssertEqual(try Data(contentsOf: copy), corrupt)
+    }
+
+    /// save() after a corrupt load quarantines exactly once; a second save
+    /// without an intervening failed load adds no copy.
+    func testSaveAfterCorruptLoadQuarantinesExactlyOnce() throws {
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        try Data("garbage".utf8).write(to: store.fileURL)
+        _ = store.load()
+        try store.save(GoalList.empty)
+        XCTAssertEqual(quarantineCopies().count, 1)
+        try store.save(GoalList.empty)
+        XCTAssertEqual(quarantineCopies().count, 1)
+    }
+
+    /// Two corruption cycles (possibly within the same second) leave two
+    /// distinct copies, each with its own bytes.
+    func testQuarantineCopiesDoNotCollide() throws {
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let first = Data("first corrupt".utf8)
+        let second = Data("second corrupt payload".utf8)
+        for bytes in [first, second] {
+            try bytes.write(to: store.fileURL)
+            _ = store.load()
+            _ = try store.mutate { $0.add(text: "x", calendar: T.moscow, now: T.now) }
+        }
+        let copies = quarantineCopies()
+        XCTAssertEqual(copies.count, 2)
+        XCTAssertEqual(Set(copies.compactMap { try? Data(contentsOf: $0) }), Set([first, second]))
+    }
+
+    /// First-run create and normal saves copy nothing: exactly goals.json
+    /// and its lock file.
+    func testNoQuarantineCopyForMissingOrHealthyFile() throws {
+        _ = try store.mutate { $0.add(text: "First", calendar: T.moscow, now: T.now) }
+        _ = try store.mutate { $0.add(text: "Second", calendar: T.moscow, now: T.now) }
+        try store.save(store.load())
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: tempDir.path).sorted(), ["goals.json", "goals.json.lock"])
+    }
+
+    /// A throwing body leaves a corrupt file exactly as it was: no copy, no write.
+    func testThrowingBodyDoesNotTouchCorruptFile() throws {
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let corrupt = Data("garbage".utf8)
+        try corrupt.write(to: store.fileURL)
+        XCTAssertThrowsError(try store.mutate { (list: inout GoalList) -> Void in throw BodyError.boom })
+        XCTAssertTrue(quarantineCopies().isEmpty)
+        XCTAssertEqual(try Data(contentsOf: store.fileURL), corrupt)
+    }
+
+    /// goals.json.corrupt-* files in the test directory, by name.
+    private func quarantineCopies() -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: tempDir, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix("goals.json.corrupt-") }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    // MARK: - Timestamp precision
+
+    /// Timestamps keep millisecond precision across a reload, so the ordering
+    /// queries (ties on createdAt/updatedAt) do not reorder same-second goals
+    /// after the file round-trips.
+    func testSaveLoadKeepsSubSecondTimestampsAndOrdering() throws {
+        var list = GoalList.empty
+        let base = T.date(T.moscow, 2026, 12, 16, 12)
+        list.add(text: "older", calendar: T.moscow, now: base.addingTimeInterval(0.4))
+        list.add(text: "newer", calendar: T.moscow, now: base.addingTimeInterval(0.9))
+        let doneOlder = list.add(text: "done older", calendar: T.moscow, now: base)
+        let doneNewer = list.add(text: "done newer", calendar: T.moscow, now: base)
+        list.setDone(true, id: doneOlder.id, now: base.addingTimeInterval(2.0))
+        list.setDone(true, id: doneNewer.id, now: base.addingTimeInterval(2.3))
+        XCTAssertEqual(GoalQueries.active(list.goals).map(\.text), ["newer", "older"])
+        XCTAssertEqual(GoalQueries.completed(list.goals).map(\.text), ["done newer", "done older"])
+
+        try store.save(list)
+        let reloaded = store.load()
+        XCTAssertEqual(GoalQueries.active(reloaded.goals).map(\.text), ["newer", "older"])
+        XCTAssertEqual(GoalQueries.completed(reloaded.goals).map(\.text), ["done newer", "done older"])
+        XCTAssertLessThan(abs((reloaded.goals[0].createdAt).timeIntervalSince(base.addingTimeInterval(0.4))), 0.001)
+    }
+
+    /// Written dates are ISO-8601 with milliseconds and still decode with
+    /// the plain .iso8601 strategy; whole-second files from earlier builds load unchanged.
+    func testWrittenDatesAreISO8601WithMilliseconds() throws {
+        var list = GoalList.empty
+        let stamp = T.date(T.moscow, 2026, 12, 16, 12).addingTimeInterval(0.25)
+        list.add(text: "Stamped", calendar: T.moscow, now: stamp)
+        try store.save(list)
+
+        let text = try String(contentsOf: store.fileURL, encoding: .utf8)
+        XCTAssertTrue(text.contains("\"createdAt\" : \"2026-12-16T09:00:00.250Z\""), text)
+        let plain = JSONDecoder()
+        plain.dateDecodingStrategy = .iso8601
+        let decoded = try plain.decode(GoalList.self, from: Data(text.utf8))
+        XCTAssertLessThan(abs((decoded.goals.first?.createdAt ?? .distantPast).timeIntervalSince(stamp)), 0.001)
+
+        let legacy = Data(#"{"schemaVersion":1,"updatedAt":"2026-12-16T09:00:00Z","goals":[{"id":"11111111-2222-3333-4444-555555555555","text":"Legacy","dueDate":"2026-12-20T00:00:00Z","isDone":false,"createdAt":"2026-12-16T09:00:00Z","updatedAt":"2026-12-16T09:00:00Z"}]}"#.utf8)
+        try legacy.write(to: store.fileURL)
+        XCTAssertEqual(store.load().goals.map(\.text), ["Legacy"])
+    }
+
     /// Protocol-level mutate: a store that only implements load/save gets
     /// mutate from the protocol default (load -> body -> save); a throwing
     /// body propagates and saves nothing.

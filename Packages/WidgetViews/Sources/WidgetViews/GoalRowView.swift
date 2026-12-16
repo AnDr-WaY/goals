@@ -95,14 +95,19 @@ struct GoalRowView: View {
         }
     }
 
+    /// Text + trailing date. The stack spacing is 0 so that the Spacer
+    /// carries the whole minimum gap (spec Section 2.3: at least 4 pt between
+    /// the goal text and its date). With a stack spacing on both sides of the
+    /// Spacer the gap was 20 pt, which made ViewThatFits drop dates in the
+    /// narrow small-family column.
     private func labeledRow(includeDate: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text(item.text)
                 .font(.subheadline)
                 .foregroundStyle(item.isDone ? Color.secondary : Color.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            Spacer(minLength: 4)
+            Spacer(minLength: 8)
             if includeDate, let label = item.dateLabel {
                 Text(label)
                     .font(.caption.weight(dateWeight))

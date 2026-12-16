@@ -63,11 +63,12 @@ struct GoalRowView: View {
             }
 
             // Delete button: hover-only visibility, but its space is always reserved
-            // so rows never jump when the pointer enters/leaves.
+            // so rows never jump when the pointer enters/leaves. A trash glyph, not the
+            // xmark of the date-clear button right next to it (spec 4.3: trash/xmark).
             Button {
                 model.deleteRow(id: row.id)
             } label: {
-                Image(systemName: "xmark")
+                Image(systemName: "trash")
             }
             .buttonStyle(.plain)
             .frame(width: 22, height: 22)

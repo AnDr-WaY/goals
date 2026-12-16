@@ -36,7 +36,7 @@ final class WidgetSnapshotTests: XCTestCase {
     private var ruLocale: Locale { Locale(identifier: "ru_RU") }
 
     private enum State: String, CaseIterable {
-        case populated, longText, empty, allDone, manyOverdue
+        case populated, longText, empty, allDone, manyOverdue, dense, undatedOnly
     }
 
     private func day(_ offset: Int) -> Date {
@@ -78,6 +78,30 @@ final class WidgetSnapshotTests: XCTestCase {
         case .manyOverdue:
             var goals: [Goal] = (1...5).map { goal("Overdue task " + String($0), offset: -$0, createdOffset: -10) }
             goals.append(goal("Due tomorrow", offset: 1, createdOffset: -1))
+            return GoalQueries.snapshot(of: goals, limit: 20, now: fixedNow, calendar: calendar, locale: ruLocale)
+        case .dense:
+            // Maximum density for every family (XL: 8 dated + 4 undated + 3
+            // completed; large: 6 + 2; medium: 3), including the widest ru
+            // date labels (other-year dates such as "30 дек. 2025 г.") and
+            // an overflow footer everywhere except small.
+            var goals: [Goal] = [
+                goal("Yearly report", offset: -351, createdOffset: -400),
+                goal("Tickets", offset: -2, createdOffset: -9),
+                goal("Call mom", offset: 0, createdOffset: -3),
+                goal("Dentist", offset: 1, createdOffset: -3),
+                goal("Keys", offset: 5, createdOffset: -2),
+                goal("Gifts", offset: 30, createdOffset: -2),
+                goal("Insurance", offset: 9, createdOffset: -1),
+                goal("Passport", offset: 60, createdOffset: -1),
+            ]
+            goals += (1...5).map { goal("Idea " + String($0), offset: nil, createdOffset: -$0) }
+            goals += (1...4).map { goal("Finished " + String($0), offset: -$0, done: true, createdOffset: -10, updatedOffset: -$0) }
+            return GoalQueries.snapshot(of: goals, limit: 20, now: fixedNow, calendar: calendar, locale: ruLocale)
+        case .undatedOnly:
+            // No goal has a date: the extra-large left ("with dates") column
+            // is empty and everything sits in the right column.
+            var goals: [Goal] = (1...5).map { goal("Idea number " + String($0), offset: nil, createdOffset: -$0) }
+            goals += (1...2).map { goal("Finished " + String($0), offset: -$0, done: true, createdOffset: -10, updatedOffset: -$0) }
             return GoalQueries.snapshot(of: goals, limit: 20, now: fixedNow, calendar: calendar, locale: ruLocale)
         }
     }

@@ -11,7 +11,7 @@ final class MiscTests: XCTestCase {
     func testWidgetReloaderReloadAllDoesNotCrash() {
         // Calling from the test process (main thread here) must be a safe no-op.
         WidgetReloader.reloadAll()
-        // Also from a background queue: dispatched to main async, still non-blocking.
+        // Also synchronously from a background queue (the toggle intent's path).
         let exp = expectation(description: "background reload dispatched")
         DispatchQueue.global().async {
             WidgetReloader.reloadAll()

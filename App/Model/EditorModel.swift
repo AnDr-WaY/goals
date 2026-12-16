@@ -87,7 +87,14 @@ public final class EditorModel {
     public private(set) var editingRowID: UUID?
     /// Row id the view should focus next (set by addRow / goals://add).
     public private(set) var pendingFocusID: UUID?
+    /// Store failure the user should know about (only .corrupt is surfaced): a damaged
+    /// goals file reads as an empty list (GoalStoring.load never throws), which would
+    /// otherwise silently look like "all goals gone". Stays until dismissStoreNotice();
+    /// editing is never blocked (GoalsCore keeps a copy of the damaged file before the
+    /// next write, see GoalFileStore). nil when there is nothing to show.
+    public private(set) var storeNotice: GoalLoadFailure?
 
+    private var dismissedFailure: GoalLoadFailure?
     private var pending: [UUID: PendingChange] = [:]
     private var pendingOrder: [UUID] = []
     private var persistedIDs: Set<UUID> = []
@@ -170,6 +177,7 @@ public final class EditorModel {
         draftAnchors = [:]
         draftOrder = []
         let list = store.load()
+        refreshStoreNotice()
         persistedIDs = Set(list.goals.map(\.id))
         rows = Self.rowsFromList(list, now: now())
         didLoad = true
@@ -187,7 +195,24 @@ public final class EditorModel {
     public func reloadFromStore() {
         guard pending.isEmpty, editingRowID == nil else { return }
         let list = store.load()
+        refreshStoreNotice()
         refreshRows(from: list)
+    }
+
+    /// Hides the store notice; the same failure is not surfaced again until a different one occurs.
+    public func dismissStoreNotice() {
+        dismissedFailure = storeNotice
+        storeNotice = nil
+    }
+
+    /// Surfaces an undecodable goals file as a non-modal notice (see storeNotice).
+    /// Called after every store read, including the read inside a commit.
+    private func refreshStoreNotice() {
+        guard let failure = store.lastLoadFailure, case .corrupt = failure, failure != dismissedFailure else { return }
+        if storeNotice != failure {
+            logger.error("Editor: goals file undecodable, showing an empty list (core keeps a copy before the next write): \(String(describing: failure), privacy: .private)")
+        }
+        storeNotice = failure
     }
 
     /// The view reports field focus here so reloadFromStore() can stay out of the way.
@@ -260,6 +285,7 @@ public final class EditorModel {
         rows.removeAll { $0.id == id }
         draftAnchors[id] = nil
         draftOrder.removeAll { $0 == id }
+        forgetEditingState(for: id)
         let wasPersisted = persistedIDs.contains(id)
         persistedIDs.remove(id)
         if wasPersisted {
@@ -279,6 +305,7 @@ public final class EditorModel {
         rows.removeAll { $0.id == id }
         draftAnchors[id] = nil
         draftOrder.removeAll { $0 == id }
+        forgetEditingState(for: id)
         if persistedIDs.contains(id) {
             persistedIDs.remove(id)
             enqueue(id, .remove)
@@ -288,6 +315,14 @@ public final class EditorModel {
             pendingOrder.removeAll { $0 == id }
             if pending.isEmpty { saveTask?.cancel(); saveTask = nil }
         }
+    }
+
+    /// Drops per-row focus bookkeeping for a row that is no longer displayed: a removed
+    /// row can neither be edited nor focused, and a stale id would block
+    /// reloadFromStore() (editingRowID) or aim the view's next focus at nothing.
+    private func forgetEditingState(for id: UUID) {
+        if editingRowID == id { editingRowID = nil }
+        if pendingFocusID == id { pendingFocusID = nil }
     }
 
     // MARK: - Deep links
@@ -313,6 +348,7 @@ public final class EditorModel {
         let changes = pending
         do {
             let returned = try performCommit(order: order, changes: changes)
+            refreshStoreNotice()
             for id in order { pending[id] = nil }
             pendingOrder.removeAll { pending[$0] == nil }
             lastError = nil
@@ -359,8 +395,14 @@ public final class EditorModel {
     }
 
     /// Rebuilds rows from a stored list, preserving local empty drafts at their anchors.
+    ///
+    /// A persisted goal whose local row the user emptied (no text, no date) also keeps
+    /// its local empty state, at the stored goal's position: the flush never writes
+    /// such a row (see performCommit), so importing the stored text here would silently
+    /// undo the clearing before the blur that deletes the row (spec 4.5).
     private func refreshRows(from list: GoalList) {
         let returnedIDs = Set(list.goals.map(\.id))
+        let previous = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let preservedDrafts = rows.filter {
             !returnedIDs.contains($0.id)
                 && $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -371,7 +413,9 @@ public final class EditorModel {
         for draft in preservedDrafts where !draftOrder.contains(draft.id) {
             draftOrder.append(draft.id)
         }
-        rows = Self.rowsFromList(list, now: now())
+        rows = Self.rowsFromList(list, now: now()).map { stored in
+            previous[stored.id].flatMap { $0.isNew ? $0 : nil } ?? stored
+        }
         for draftID in draftOrder {
             if let draft = preservedDrafts.first(where: { $0.id == draftID }) {
                 insert(draft, into: &rows)

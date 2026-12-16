@@ -3,9 +3,10 @@
 # (and its WidgetKit extension) with LaunchServices, then poll pluginkit.
 # Usage: scripts/install.sh [path-to-built-app]
 # Default source is build/DerivedData/Build/Products/Debug/Goals.app
-# (falls back to the newest Goals.app anywhere under build/).
+# (falls back to the most recently modified Goals.app anywhere under build/).
 # Never uses sudo/killall; quitting a running instance is best-effort via
-# AppleScript. Exit 1 if the widget is not discovered within 15 s.
+# AppleScript (waited for, up to 5 s). Exit 1 if the widget is not discovered
+# within 15 s. Never launches anything from build/: use scripts/open.sh after.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,7 +17,8 @@ if [ "${1:-}" != "" ]; then
 elif [ -d "build/DerivedData/Build/Products/Debug/Goals.app" ]; then
   SRC="build/DerivedData/Build/Products/Debug/Goals.app"
 else
-  SRC="$(find build -maxdepth 6 -name "Goals.app" -type d 2>/dev/null | head -n 1)"
+  # Most recently modified copy (newest build), not whatever find lists first.
+  SRC="$(find build -maxdepth 6 -name "Goals.app" -type d -exec stat -f '%m%t%N' {} + 2>/dev/null | sort -rn | head -n 1 | cut -f2- || true)"
 fi
 if [ -z "${SRC:-}" ] || [ ! -d "$SRC" ]; then
   echo "install.sh: built app not found (looked in build/, arg: ${1:-none}). Run scripts/build.sh first." >&2
@@ -29,6 +31,15 @@ mkdir -p "$DEST_DIR"
 
 echo "==> quitting a running instance (best-effort)"
 osascript -e 'quit app id "com.andrway.goals"' >/dev/null 2>&1 || true
+# Let it finish quitting (willTerminate flushes pending edits) before its bundle is
+# replaced under it; never killed, only waited for.
+for _ in $(seq 1 20); do
+  pgrep -xq Goals 2>/dev/null || break
+  sleep 0.25
+done
+if pgrep -xq Goals 2>/dev/null; then
+  echo "WARNING: Goals is still running 5 s after the quit request; replacing its bundle anyway"
+fi
 
 echo "==> ditto $SRC -> $DEST"
 rm -rf "$DEST"
@@ -52,6 +63,15 @@ done
 if [ -n "$FOUND" ]; then
   echo "FOUND com.andrway.goals.widget"
   echo "$FOUND"
+  # Every xcodebuild registers its own copy (build/DerivedData-*), and PlugInKit
+  # resolves by registration time: stale copies compete with (and can supersede) the
+  # installed one. List them with the removal command; nothing is removed here.
+  OTHERS="$(pluginkit -m -D -p com.apple.widgetkit-extension -v 2>/dev/null | grep -F "com.andrway.goals.widget" | grep -v -F "$DEST/Contents/PlugIns/GoalsWidget.appex" || true)"
+  if [ -n "$OTHERS" ]; then
+    echo "WARNING: other registrations of com.andrway.goals.widget exist (stale build copies?):"
+    echo "$OTHERS" | sed 's/^/  /'
+    echo "  remove each with: pluginkit -r <Path>"
+  fi
 else
   echo "NOT FOUND com.andrway.goals.widget (pluginkit did not list it within 15 s)"
   exit 1

@@ -21,7 +21,9 @@
 #      to Release only). Signing identifier (codesign -dv) is printed
 #   4. AppIntents metadata: FAIL if no Metadata.appintents exists in the appex
 #   5. Registration: pluginkit lists com.andrway.goals.widget (WARN if the
-#      app was not installed/registered yet - see scripts/install.sh)
+#      app was not installed/registered yet - see scripts/install.sh); WARN
+#      for registrations outside ~/Applications/Goals.app (every xcodebuild
+#      registers its own build copy, step 2 included)
 #   6. Informational logs of the last 10 minutes (log show): GoalsWidget
 #      process lines, chronod lines mentioning com.andrway.goals, and
 #      sandbox deny lines mentioning goals.json. Counts + first 10 lines.
@@ -174,6 +176,16 @@ if [ -n "$plugin_line" ]; then
   pass "step 5: pluginkit lists com.andrway.goals.widget: $plugin_line"
 else
   warn "step 5: com.andrway.goals.widget not registered yet - run scripts/install.sh"
+fi
+# Every xcodebuild (including step 2 above) registers its build copy; PlugInKit resolves
+# by registration time, so copies under build/ can supersede the installed one.
+installed_appex="$HOME/Applications/Goals.app/Contents/PlugIns/GoalsWidget.appex"
+stale_lines="$(pluginkit -m -D -p com.apple.widgetkit-extension -v 2>/dev/null | grep -F 'com.andrway.goals.widget' | grep -v -F "$installed_appex" || true)"
+stale_count="$(printf '%s' "$stale_lines" | grep -c 'com.andrway.goals.widget' || true)"
+if [ "$stale_count" -gt 0 ]; then
+  warn "step 5: $stale_count registration(s) of com.andrway.goals.widget outside ~/Applications/Goals.app (stale build copies; PlugInKit picks by registration time):"
+  printf '%s\n' "$stale_lines" | sed 's/^/        /'
+  warn "step 5: clean up with pluginkit -r <Path> (README, Q3 step 7) and re-run scripts/install.sh last"
 fi
 
 echo "=== Step 6/6: recent logs (informational, last 10 minutes) ==="
