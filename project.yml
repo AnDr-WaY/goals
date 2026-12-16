@@ -81,6 +81,18 @@ targets:
         SKIP_INSTALL: "YES"
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME: WidgetBackground
+  GoalsTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: AppTests
+        type: syncedFolder
+    dependencies:
+      - target: Goals
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.andrway.goals.tests
+        GENERATE_INFOPLIST_FILE: "YES"
 schemes:
   Goals:
     build:
@@ -89,3 +101,7 @@ schemes:
         GoalsWidget: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - GoalsTests

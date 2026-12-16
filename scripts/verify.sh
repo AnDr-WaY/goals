@@ -10,7 +10,9 @@
 #
 # Steps:
 #   1. swift test in Packages/GoalsCore and Packages/WidgetViews
-#      (scratch path .build-verify inside each package)
+#      (scratch path .build-verify inside each package), plus
+#      xcodebuild test for the hosted GoalsTests app-model target
+#      (private derived data build/DerivedData-verify)
 #   2. scripts/build.sh with DERIVED_DATA_PATH=build/DerivedData-verify;
 #      Goals.app must exist and embed Contents/PlugIns/GoalsWidget.appex
 #   3. Entitlements (S1, 2026-12-16): FAIL if the APPEX lacks
@@ -79,6 +81,21 @@ for pkg in GoalsCore WidgetViews; do
     tail -n 30 "$pkg_log" || true
   fi
 done
+
+
+# App model tests (hosted GoalsTests target, A1): private derived data.
+app_test_log="$TMP_VERIFY/xcodebuild-test.log"
+set +e
+xcodebuild test -project Goals.xcodeproj -scheme Goals -destination 'platform=macOS' -derivedDataPath build/DerivedData-verify >"$app_test_log" 2>&1
+app_test_status=$?
+set -e
+if [ "$app_test_status" -eq 0 ]; then
+  pass "step 1: xcodebuild test (GoalsTests, hosted) passed"
+else
+  fail "step 1: xcodebuild test (GoalsTests, hosted) failed (exit $app_test_status)"
+  tail -n 40 "$app_test_log" || true
+fi
+grep -E "Executed [0-9]+ tests" "$app_test_log" | tail -n 3 || true
 
 echo "=== Step 2/6: scripts/build.sh (DERIVED_DATA_PATH=build/DerivedData-verify) ==="
 build_log="$TMP_VERIFY/build.log"

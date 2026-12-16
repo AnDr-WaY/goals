@@ -49,6 +49,7 @@ CONFIG=Release DERIVED_DATA_PATH=build/DerivedData-<your-name> scripts/build.sh
 # package tests: private scratch path per agent/task, e.g.
 swift test --package-path Packages/GoalsCore --scratch-path build/scratch-core-<your-name>
 swift test --package-path Packages/WidgetViews --scratch-path build/scratch-widgetviews-<your-name>
+xcodebuild test -project Goals.xcodeproj -scheme Goals -destination 'platform=macOS' -derivedDataPath build/DerivedData-<your-name>-tests  # GoalsTests (hosted app-model tests)
 scripts/verify.sh        # tests -> build -> entitlements -> AppIntents -> pluginkit -> logs
 scripts/logs.sh          # streaming logs (chronod + app/widget processes)
 xcodegen generate        # after ANY project.yml change
@@ -91,9 +92,10 @@ the current wave; do not edit them from a code zone.
   where tinted rendering matters; meaning must survive accented mode
   (overdue = word + chip, not red alone).
 - Widget content closure always sets .containerBackground(for: .widget).
-  Exactly one widgetURL per hierarchy; Link only on the header, Button(intent:)
-  only on row toggles — never nest Link around Button. Small family: no
-  toggle; the whole-widget tap is widgetURL goals://editor, not a Link.
+  Exactly one widgetURL per hierarchy; Link on the header and on centred
+  empty/all-done states in medium+, Button(intent:) only on row toggles —
+  never nest Link around Button. Small family: no toggle and no Link;
+  the whole-widget tap is widgetURL goals://editor.
 - ToggleGoalDoneIntent lives in WidgetViews, linked into the appex; perform()
   must be fast: GoalStoring.mutate (GoalFileStore's locked override),
   reloadTimelines, return. EditorModel persists through the same protocol
@@ -148,6 +150,9 @@ the current wave; do not edit them from a code zone.
 - macOS widget point sizes are unpublished by Apple (Q1): snapshot constants
   in tests are provisional (iOS-measured stand-ins). Calibrate from the real
   desktop frame after first placement; keep frames out of production views.
+- Deferred v1 risk: dueDate is stored as the instant of local midnight, so
+  changing time zone can shift a goal by ±1 day. Not fixed in v1 (needs a
+  calendar-date-without-time representation).
 - Honesty rule for docs: never claim desktop-verified anything that has not
   been placed on the desktop. Update README "Статус проверки" only with
   evidence (test/build/pluginkit/log output); mark anything without

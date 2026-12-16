@@ -16,6 +16,29 @@ public struct GoalList: Codable, Equatable, Sendable {
     /// Last-modification timestamp of the list itself.
     public var updatedAt: Date
 
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, goals, updatedAt
+    }
+
+    /// Lenient decoding: missing schemaVersion defaults to the current
+    /// version, missing goals to an empty list, and missing updatedAt to
+    /// the Unix epoch, so a truncated or hand-edited file still loads.
+    /// Unknown keys are ignored.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? GoalList.schemaVersion
+        goals = try c.decodeIfPresent([Goal].self, forKey: .goals) ?? []
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date(timeIntervalSince1970: 0)
+    }
+
+    /// Encodes all fields (see the lenient decoder above).
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(schemaVersion, forKey: .schemaVersion)
+        try c.encode(goals, forKey: .goals)
+        try c.encode(updatedAt, forKey: .updatedAt)
+    }
+
     /// Creates a list document.
     public init(
         schemaVersion: Int = GoalList.schemaVersion,

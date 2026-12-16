@@ -18,8 +18,11 @@ public struct ToggleGoalDoneIntent: AppIntent {
         LocalizedStringResource("intent.toggle.title", bundle: .module)
     }
 
+    /// Widget-only intent: keep it out of Shortcuts discovery.
+    public static var isDiscoverable: Bool { false }
+
     /// Goal identifier as a UUID string (see the type note above).
-    @Parameter(title: "intent.toggle.goal_id")
+    @Parameter(title: LocalizedStringResource("intent.toggle.goal_id", bundle: .module))
     public var goalIDString: String
 
     /// Creates an empty intent for the system to fill parameters into.

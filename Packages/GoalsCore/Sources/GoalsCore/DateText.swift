@@ -6,6 +6,33 @@ import Foundation
 /// from Foundation formatters for the given locale/calendar.
 public enum DateText {
 
+    /// Formatter cache (C5): creating a DateFormatter costs ~0.33 ms, so a
+    /// 60-goal x 8-entry timeline paid it per label. Formatters are not
+    /// thread-safe, so the lock is held across lookup and formatting.
+    private static let formatterLock = NSLock()
+    private static var formatterCache: [String: DateFormatter] = [:]
+
+    private static func cachedString(key: String, make: () -> DateFormatter, from date: Date) -> String {
+        formatterLock.lock()
+        defer { formatterLock.unlock() }
+        let formatter: DateFormatter
+        if let cached = formatterCache[key] {
+            formatter = cached
+        } else {
+            formatter = make()
+            formatterCache[key] = formatter
+        }
+        return formatter.string(from: date)
+    }
+
+    private static func cacheKey(_ kind: String, calendar: Calendar, locale: Locale) -> String {
+        let a: String = "\(calendar.identifier)"
+        let b: String = calendar.timeZone.identifier
+        let c: String = locale.identifier
+        let parts: [String] = [kind, a, b, c]
+        return parts.joined(separator: "|")
+    }
+
     /// Whole calendar days from start of now's day to start of date's day (negative = past). DST-safe.
     ///
     /// Implemented via startOfDay + dateComponents([.day]), so a 23-hour
@@ -42,32 +69,34 @@ public enum DateText {
         let distance = dayDistance(from: now, to: date, calendar: calendar)
 
         if distance >= -1 && distance <= 1 {
-            let formatter = DateFormatter()
-            formatter.locale = locale
-            formatter.calendar = calendar
-            formatter.timeZone = calendar.timeZone
-            formatter.doesRelativeDateFormatting = true
-            formatter.dateStyle = .medium
-            formatter.timeStyle = .none
             let realToday = calendar.startOfDay(for: Date())
-            if let shifted = calendar.date(byAdding: .day, value: distance, to: realToday) {
-                return formatter.string(from: shifted)
-            }
-            return formatter.string(from: date)
+            let target = calendar.date(byAdding: .day, value: distance, to: realToday) ?? date
+            return cachedString(key: cacheKey("relative", calendar: calendar, locale: locale), make: {
+                let formatter = DateFormatter()
+                formatter.locale = locale
+                formatter.calendar = calendar
+                formatter.timeZone = calendar.timeZone
+                formatter.doesRelativeDateFormatting = true
+                formatter.dateStyle = .medium
+                formatter.timeStyle = .none
+                return formatter
+            }, from: target)
         }
 
         let template = calendar.isDate(date, equalTo: now, toGranularity: .year)
             ? "dMMM"
             : "dMMMyyyy"
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = DateFormatter.dateFormat(
-            fromTemplate: template,
-            options: 0,
-            locale: locale
-        ) ?? (template == "dMMM" ? "d MMM" : "d MMM yyyy")
-        return formatter.string(from: date)
+        return cachedString(key: cacheKey(template, calendar: calendar, locale: locale), make: {
+            let formatter = DateFormatter()
+            formatter.locale = locale
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.dateFormat = DateFormatter.dateFormat(
+                fromTemplate: template,
+                options: 0,
+                locale: locale
+            ) ?? (template == "dMMM" ? "d MMM" : "d MMM yyyy")
+            return formatter
+        }, from: date)
     }
 }

@@ -1,5 +1,6 @@
 import GoalsCore
 import SwiftUI
+import WidgetKit
 
 /// One widget row: toggle circle (18 pt visual, 28 pt slot), one-line
 /// goal text, and a trailing due-date label that is never truncated
@@ -10,11 +11,17 @@ struct GoalRowView: View {
     /// Small only: hide the date entirely when text + date cannot fit
     /// (spec Section 2.7); larger sizes truncate the text instead.
     let hideDateIfNeeded: Bool
+    /// Toggle slot size: 28 pt interactive hit area, 20 pt in the small
+    /// family where the circle is static and has no hit-area requirement.
+    let slotSize: CGFloat
 
-    init(item: GoalViewItem, isInteractive: Bool = true, hideDateIfNeeded: Bool = false) {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    init(item: GoalViewItem, isInteractive: Bool = true, hideDateIfNeeded: Bool = false, slotSize: CGFloat = 28) {
         self.item = item
         self.isInteractive = isInteractive
         self.hideDateIfNeeded = hideDateIfNeeded
+        self.slotSize = slotSize
     }
 
     private var isOverdue: Bool {
@@ -55,7 +62,7 @@ struct GoalRowView: View {
     @ViewBuilder
     private var toggleSlot: some View {
         let circle = ZStack {
-            if item.isDone {
+            if item.isDone && renderingMode == .fullColor {
                 Circle()
                     .fill(Color.accentColor)
                     .frame(width: 18, height: 18)
@@ -64,13 +71,24 @@ struct GoalRowView: View {
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(Color.white)
                     .widgetAccentable()
+            } else if item.isDone {
+                // Tinted rendering: a filled accent circle + accent checkmark
+                // merge into a dot, so draw ring + checkmark instead.
+                Circle()
+                    .stroke(Color.accentColor, lineWidth: 1.5)
+                    .frame(width: 18, height: 18)
+                    .widgetAccentable()
+                Image(systemName: "checkmark")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color.accentColor)
+                    .widgetAccentable()
             } else {
                 Circle()
                     .stroke(Color.secondary, lineWidth: 1.5)
                     .frame(width: 18, height: 18)
             }
         }
-        .frame(width: 28, height: 28)
+        .frame(width: slotSize, height: slotSize)
 
         if isInteractive {
             Button(intent: ToggleGoalDoneIntent(goalID: item.id)) {

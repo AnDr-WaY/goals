@@ -134,7 +134,8 @@ PlugInKit выбирает по времени регистрации. Поэт�
 
 verify.sh как реализован (шапка скрипта — источник правды): шаг 1 —
 `swift test` пакетов GoalsCore и WidgetViews (scratch `.build-verify` внутри
-каждого пакета); шаг 2 — `scripts/build.sh` с
+каждого пакета) плюс `xcodebuild test` хостируемого теста приложения
+GoalsTests (модель редактора, 28 тестов; derived data build/DerivedData-verify); шаг 2 — `scripts/build.sh` с
 `DERIVED_DATA_PATH=build/DerivedData-verify`, требуется Goals.app с вложенным
 `GoalsWidget.appex`; шаг 3 — entitlements по S1 (FAIL, если appex без
 app-sandbox=true, если приложение с app-sandbox или Release-сборка
@@ -146,8 +147,8 @@ app-sandbox=true, если приложение с app-sandbox или Release-с
 никогда не FAIL). Скрипт ничего не ставит и не запускает; выход ненулевой
 только при FAIL.
 
-Снимки виджетов лежат в `build/snapshots/widget/` (40 PNG: 4 размера ×
-5 состояний × светлая/тёмная тема; генерируются ImageRenderer-тестами
+Снимки виджетов лежат в `build/snapshots/widget/` (56 PNG: 4 размера ×
+7 состояний × светлая/тёмная тема; генерируются ImageRenderer-тестами
 WidgetViews). Тесты не доказывают попадание виджета в галерею — это только
 ручная установка на стол.
 
@@ -247,6 +248,7 @@ storeFailure=none) и строит timeline успешно. Не провере�
 | project.yml | источник правды XcodeGen: цели, пакеты, bundle id, подпись | владелец; после правки `xcodegen generate` |
 | Config/*.plist, Goals.xcodeproj | сгенерированные plist и проект | никто руками |
 | App/ | приложение «Цели»: редактор, goals://editor, goals://add | разработка приложения |
+| AppTests/ | хостируемые тесты модели редактора (цель GoalsTests) | тесты приложения |
 | GoalsWidget/ | WidgetBundle, TimelineProvider, switch размеров, containerBackground | разработка виджета |
 | Packages/GoalsCore | модель, JSON-хранилище, сортировка/статусы, даты из Foundation, deep links, WidgetReloader kind "GoalsWidget" | ядро, редко и с тестами |
 | Packages/WidgetViews | представления 4 размеров, ToggleGoalDoneIntent, сэмплы, каталоги ru/en, PNG-тесты | представления виджета |
@@ -256,7 +258,7 @@ storeFailure=none) и строит timeline успешно. Не провере�
 Поток данных: редактор → goals.json (атомарно, под блокировкой; все записи —
 через `GoalStoring.mutate`, у `GoalFileStore` — под замками) →
 reloadTimelines(ofKind: "GoalsWidget") → провайдер читает файл и строит
-timeline: запись «сейчас» + на ближайшие 7 полночей, каждая со своим
+timeline (`GoalTimeline.entries` в GoalsCore): запись «сейчас» + на ближайшие 7 полночей, каждая со своим запись «сейчас» + на ближайшие 7 полночей, каждая со своим
 снимком (даты «сегодня/завтра/просрочено» пересчитываются к сроку), policy
 `.atEnd`. Снимок запрашивается с лимитом 12
 (`GoalsTimelineProvider.snapshotLimit`) — XL показывает до 8 dated + 4
@@ -300,6 +302,7 @@ scripts/build.sh            # Debug; CONFIG=Release — релизная сбо�
 DERIVED_DATA_PATH=build/DerivedData-<agent> scripts/build.sh
 swift test --package-path Packages/GoalsCore --scratch-path build/scratch-core-<agent>
 swift test --package-path Packages/WidgetViews --scratch-path build/scratch-widgetviews-<agent>
+xcodebuild test -project Goals.xcodeproj -scheme Goals -destination 'platform=macOS' -derivedDataPath build/DerivedData-<agent>-tests  # GoalsTests (hosted)
 xcodegen generate           # после любой правки project.yml
 ```
 
@@ -336,7 +339,11 @@ pkd отклонял его как mis-configured plug-in (см. «Риск Q2»
 
 Проверено автоматически:
 
-- Тесты: GoalsCore 49/49, WidgetViews 13/13. В StoreLocationTests —
+- Тесты: GoalsCore 65/65 (включая GoalTimeline: 8 записей, полуночи,
+  23-часовой DST-день, сдвиг «завтра → сегодня»; lenient decoding:
+  недостающие поля не роняют список), WidgetViews 13/13
+  (56 PNG-снимков), GoalsTests 28/28 (хостируемый таргет модели
+  редактора). В StoreLocationTests —
   все ветки порядка S1 через инжектируемые пробы (App Group / свой
   контейнер песочного процесса / контейнер виджета по конвенции) и
   чистый построитель пути с временным домом; ни один тест не пишет в
@@ -418,6 +425,26 @@ pkd отклонял его как mis-configured plug-in (см. «Риск Q2»
   снова открывают окно. Это измерение scratch-приложения, не приложения
   «Цели» — на «Цели» поведение окна **не проверено**.
 
+Финал интегратора (2026-12-16, после трёх ревью): все сборки и тесты
+сначала, затем убраны все регистрации виджета под build/
+(`pluginkit -r` ×6 + `lsregister -u`), и `scripts/install.sh` с финальной
+Release-копией — последним build-действием. После этого:
+`pluginkit -mAvvv -i com.andrway.goals.widget` — ровно 1 плагин, Path под
+~/Applications; счётчик регистраций с «Widgets/build/» — 0. Приложение
+перезапущено (`scripts/open.sh`, оставлено запущенным), chronod запустил
+процесс из ~/Applications (`.../Applications/Goals.app/.../GoalsWidget`),
+провайдер ответил там `timeline request family=systemLarge entries=8
+active=1 overdue=0 storeFailure=none` (в сторе после прежних живых
+toggle-тестов 1 активная undated цель и 4 выполненные); строк pkd
+«rejecting» за последние 5 минут нет. Финальный `scripts/verify.sh` — SUMMARY PASS=9 FAIL=0 WARN=2 (оба WARN —
+устаревшие регистрации под build/ из самих сборок verify; убраны чисткой
+выше, повторный запрос pluginkit вслепую после установки — 0, см. выше).
+C1-доказательство: в
+`Metadata.appintents/extract.actionsdata` финального Release appex —
+`"isDiscoverable":false`, `"isDiscoverable": true` отсутствует.
+`codesign --verify --deep --strict` финальной копии — valid; appex несёт
+только app-sandbox=true, у приложения entitlements пусты.
+
 Не проверено (честно; ручные шаги владельца — раздел «Добавить виджет
 на рабочий стол» выше):
 
@@ -433,3 +460,7 @@ pkd отклонял его как mis-configured plug-in (см. «Риск Q2»
   экрана).
 - Точные размеры macOS в точках (Q1): снапшот-константы в тестах —
   по-прежнему iOS-заменители.
+- Известный отложенный риск v1: dueDate хранится как момент локальной
+  полуночи, поэтому смена часового пояса может сдвинуть цель на ±1 день.
+  Не проверено и не чинится в v1 (нужен переход на календарную дату без
+  времени).

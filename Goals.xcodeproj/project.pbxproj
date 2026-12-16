@@ -21,6 +21,13 @@
 			remoteGlobalIDString = 73EB55C71579B18E0BC1805A;
 			remoteInfo = GoalsWidget;
 		};
+		D3CF5562632209F04126C075 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BD2864BDE6CCF4F0D65874A2 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3D08611F1004E15A95EF5E5C;
+			remoteInfo = Goals;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -41,10 +48,20 @@
 		38CCB796901596CE845AA5B6 /* Goals.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Goals.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3D62EE0B69AD8E28CC61FA93 /* GoalsCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = GoalsCore; path = Packages/GoalsCore; sourceTree = SOURCE_ROOT; };
 		3FE41DE9DA4A91BA611A3E83 /* GoalsWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = GoalsWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		5604B37D042BC36F16170206 /* GoalsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GoalsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D86BAA187CB723B1C084FE0B /* WidgetViews */ = {isa = PBXFileReference; lastKnownFileType = folder; name = WidgetViews; path = Packages/WidgetViews; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		33F6F7CD2D3F68A5DAB3FE0D /* AppTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = AppTests;
+			sourceTree = "<group>";
+		};
 		B25BB80B93D9E59813625FBC /* GoalsWidget */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			explicitFileTypes = {
@@ -90,6 +107,7 @@
 			isa = PBXGroup;
 			children = (
 				38CCB796901596CE845AA5B6 /* Goals.app */,
+				5604B37D042BC36F16170206 /* GoalsTests.xctest */,
 				3FE41DE9DA4A91BA611A3E83 /* GoalsWidget.appex */,
 			);
 			name = Products;
@@ -108,6 +126,7 @@
 			isa = PBXGroup;
 			children = (
 				E5FD8CC979BA90FE60DC773C /* App */,
+				33F6F7CD2D3F68A5DAB3FE0D /* AppTests */,
 				B25BB80B93D9E59813625FBC /* GoalsWidget */,
 				5949D7A3E16728D0668A8629 /* Packages */,
 				583FFF5C3590280372801040 /* Products */,
@@ -141,6 +160,28 @@
 			productName = Goals;
 			productReference = 38CCB796901596CE845AA5B6 /* Goals.app */;
 			productType = "com.apple.product-type.application";
+		};
+		6DF6B61B4CD0A29482699F30 /* GoalsTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CE5E78FB479DCB794CC3C87D /* Build configuration list for PBXNativeTarget "GoalsTests" */;
+			buildPhases = (
+				6D7F33A1C7D7EE56FD01FC21 /* Sources */,
+				A6B7B16F10631B29235D8C29 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B41EF533FE4206B0C6A0ADA2 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				33F6F7CD2D3F68A5DAB3FE0D /* AppTests */,
+			);
+			name = GoalsTests;
+			packageProductDependencies = (
+			);
+			productName = GoalsTests;
+			productReference = 5604B37D042BC36F16170206 /* GoalsTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 		73EB55C71579B18E0BC1805A /* GoalsWidget */ = {
 			isa = PBXNativeTarget;
@@ -179,6 +220,10 @@
 						DevelopmentTeam = "";
 						ProvisioningStyle = Manual;
 					};
+					6DF6B61B4CD0A29482699F30 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+					};
 					73EB55C71579B18E0BC1805A = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Manual;
@@ -205,6 +250,7 @@
 			targets = (
 				3D08611F1004E15A95EF5E5C /* Goals */,
 				73EB55C71579B18E0BC1805A /* GoalsWidget */,
+				6DF6B61B4CD0A29482699F30 /* GoalsTests */,
 			);
 		};
 /* End PBXProject section */
@@ -224,9 +270,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A6B7B16F10631B29235D8C29 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		6D7F33A1C7D7EE56FD01FC21 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		7049E418713BB502FA6BB7AF /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -249,9 +309,31 @@
 			target = 73EB55C71579B18E0BC1805A /* GoalsWidget */;
 			targetProxy = D001C8BA6A1A0B5FC105FC78 /* PBXContainerItemProxy */;
 		};
+		B41EF533FE4206B0C6A0ADA2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3D08611F1004E15A95EF5E5C /* Goals */;
+			targetProxy = D3CF5562632209F04126C075 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		06186C8CBAC9D6F0EC9789B0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.andrway.goals.tests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Goals.app/Contents/MacOS/Goals";
+			};
+			name = Debug;
+		};
 		1DDA1EC874FADBDDE2D223F0 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -361,6 +443,23 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.andrway.goals;
 				PRODUCT_NAME = Goals;
 				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		709DAD72B28FA928A0B8C0DF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.andrway.goals.tests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Goals.app/Contents/MacOS/Goals";
 			};
 			name = Release;
 		};
@@ -477,6 +576,15 @@
 			buildConfigurations = (
 				D1167F350C10DF1A5D5B1169 /* Debug */,
 				6322D2F5E9DEA3EBCCEC85A6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		CE5E78FB479DCB794CC3C87D /* Build configuration list for PBXNativeTarget "GoalsTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				06186C8CBAC9D6F0EC9789B0 /* Debug */,
+				709DAD72B28FA928A0B8C0DF /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

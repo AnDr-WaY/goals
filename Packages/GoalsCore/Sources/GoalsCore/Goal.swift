@@ -19,6 +19,38 @@ public struct Goal: Codable, Identifiable, Equatable, Hashable, Sendable {
     /// Last-modification timestamp.
     public var updatedAt: Date
 
+    private enum CodingKeys: String, CodingKey {
+        case id, text, dueDate, isDone, createdAt, updatedAt
+    }
+
+    /// Lenient decoding: missing isDone defaults to false; missing
+    /// createdAt/updatedAt fall back to each other, then to the Unix epoch,
+    /// so one damaged goal field never fails the whole list. Unknown keys
+    /// are ignored. id and text stay required.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        text = try c.decode(String.self, forKey: .text)
+        dueDate = try c.decodeIfPresent(Date.self, forKey: .dueDate)
+        isDone = try c.decodeIfPresent(Bool.self, forKey: .isDone) ?? false
+        let created = try c.decodeIfPresent(Date.self, forKey: .createdAt)
+        let updated = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
+        let epoch = Date(timeIntervalSince1970: 0)
+        createdAt = created ?? updated ?? epoch
+        updatedAt = updated ?? created ?? epoch
+    }
+
+    /// Encodes all fields (see the lenient decoder above).
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(text, forKey: .text)
+        try c.encodeIfPresent(dueDate, forKey: .dueDate)
+        try c.encode(isDone, forKey: .isDone)
+        try c.encode(createdAt, forKey: .createdAt)
+        try c.encode(updatedAt, forKey: .updatedAt)
+    }
+
     /// Creates a goal. Defaults give a fresh, active, undated goal.
     public init(
         id: UUID = UUID(),

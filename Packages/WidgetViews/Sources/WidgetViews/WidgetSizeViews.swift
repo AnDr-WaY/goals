@@ -23,7 +23,7 @@ public struct SmallGoalsView: View {
                         .padding(.bottom, 2)
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(Array(snapshot.upcoming.prefix(3))) { item in
-                            GoalRowView(item: item, isInteractive: false, hideDateIfNeeded: true)
+                            GoalRowView(item: item, isInteractive: false, hideDateIfNeeded: true, slotSize: 20)
                         }
                     }
                 }
@@ -51,7 +51,10 @@ public struct MediumGoalsView: View {
     public var body: some View {
         Group {
             if goalsShowsCenteredState(snapshot) {
-                GoalsCenteredStateView(snapshot: snapshot)
+                Link(destination: DeepLink.editor) {
+                    GoalsCenteredStateView(snapshot: snapshot)
+                }
+                .buttonStyle(.plain)
             } else {
                 content
             }
@@ -97,7 +100,10 @@ public struct LargeGoalsView: View {
     public var body: some View {
         Group {
             if goalsShowsCenteredState(snapshot) {
-                GoalsCenteredStateView(snapshot: snapshot)
+                Link(destination: DeepLink.editor) {
+                    GoalsCenteredStateView(snapshot: snapshot)
+                }
+                .buttonStyle(.plain)
             } else {
                 content
             }
@@ -137,7 +143,9 @@ public struct LargeGoalsView: View {
 /// systemExtraLarge content: header Link over two columns - dated upcoming
 /// (left, about 62%, max 8 rows) and undated upcoming then completed
 /// (right, about 38%, max 4 + 3 rows) - split by a vertical hairline
-/// (spec Section 2.10). The right column keeps its width when empty.
+/// (spec Section 2.10). When there are no dated goals the undated rows move
+/// to the left column, and the divider/right column is hidden entirely
+/// when the right column would be empty.
 public struct ExtraLargeGoalsView: View {
     private let snapshot: GoalSnapshot
     private let isInteractive: Bool
@@ -153,7 +161,10 @@ public struct ExtraLargeGoalsView: View {
     public var body: some View {
         Group {
             if goalsShowsCenteredState(snapshot) {
-                GoalsCenteredStateView(snapshot: snapshot)
+                Link(destination: DeepLink.editor) {
+                    GoalsCenteredStateView(snapshot: snapshot)
+                }
+                .buttonStyle(.plain)
             } else {
                 content
             }
@@ -172,16 +183,27 @@ public struct ExtraLargeGoalsView: View {
                 .padding(.bottom, 2)
             GeometryReader { geometry in
                 let spacing: CGFloat = 12
-                let available = max(0, geometry.size.width - spacing * 2 - 0.5)
+                // No dated goals: undated rows take the wide left column
+                // instead of squeezing into the right 38%.
+                let undatedInLeft = split.dated.isEmpty && !split.undated.isEmpty
+                let leftItems = undatedInLeft ? split.undated : split.dated
+                let leftCaption = undatedInLeft ? "col.undated" : "col.dated"
+                let rightUndated = undatedInLeft ? [] : split.undated
+                let rightIsEmpty = rightUndated.isEmpty && completed.isEmpty
+                let available = rightIsEmpty
+                    ? max(0, geometry.size.width)
+                    : max(0, geometry.size.width - spacing * 2 - 0.5)
                 HStack(alignment: .top, spacing: spacing) {
-                    leftColumn(dated: split.dated)
-                        .frame(width: available * 0.62, alignment: .topLeading)
-                    Rectangle()
-                        .fill(Color.secondary.opacity(0.35))
-                        .frame(width: 0.5)
-                        .frame(maxHeight: .infinity)
-                    rightColumn(undated: split.undated, completed: completed)
-                        .frame(width: available * 0.38, alignment: .topLeading)
+                    leftColumn(items: leftItems, caption: leftCaption)
+                        .frame(width: rightIsEmpty ? available : available * 0.62, alignment: .topLeading)
+                    if !rightIsEmpty {
+                        Rectangle()
+                            .fill(Color.secondary.opacity(0.35))
+                            .frame(width: 0.5)
+                            .frame(maxHeight: .infinity)
+                        rightColumn(undated: rightUndated, completed: completed)
+                            .frame(width: available * 0.38, alignment: .topLeading)
+                    }
                 }
                 .frame(maxHeight: .infinity, alignment: .topLeading)
             }
@@ -191,11 +213,11 @@ public struct ExtraLargeGoalsView: View {
         }
     }
 
-    private func leftColumn(dated: [GoalViewItem]) -> some View {
+    private func leftColumn(items: [GoalViewItem], caption: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !dated.isEmpty {
-                columnCaption("col.dated")
-                ForEach(dated) { item in
+            if !items.isEmpty {
+                columnCaption(caption)
+                ForEach(items) { item in
                     GoalRowView(item: item, isInteractive: isInteractive)
                 }
             }

@@ -103,7 +103,8 @@ struct GoalsTimelineProvider: TimelineProvider {
     /// - Returns: `now` entry plus up to 7 midnight entries (8 total in practice).
     static func timelineEntries(now: Date, calendar: Calendar, locale: Locale, store: any GoalStoring) -> [GoalsTimelineEntry] {
         let goals = store.load().goals
-        return entries(now: now, calendar: calendar, locale: locale, goals: goals)
+        return GoalTimeline.entries(goals: goals, now: now, calendar: calendar, locale: locale, limit: Self.snapshotLimit, days: 7)
+            .map { GoalsTimelineEntry(date: $0.date, snapshot: $0.snapshot) }
     }
 
     /// Snapshot for placeholder/preview: real data, or sample data when the store is empty.
@@ -114,28 +115,6 @@ struct GoalsTimelineProvider: TimelineProvider {
             return SampleGoals.snapshot(now: now, calendar: calendar, locale: locale)
         }
         return snapshot
-    }
-
-    /// Entry dates and snapshots for an already-loaded goal list (shared by `timelineEntries`).
-    private static func entries(now: Date, calendar: Calendar, locale: Locale, goals: [Goal]) -> [GoalsTimelineEntry] {
-        var result: [GoalsTimelineEntry] = [
-            GoalsTimelineEntry(
-                date: now,
-                snapshot: GoalQueries.snapshot(of: goals, limit: Self.snapshotLimit, now: now, calendar: calendar, locale: locale)
-            )
-        ]
-        var dayStart = calendar.startOfDay(for: now)
-        for _ in 0..<7 {
-            guard let nextDay = calendar.date(byAdding: .day, value: 1, to: dayStart) else { break }
-            dayStart = calendar.startOfDay(for: nextDay)
-            result.append(
-                GoalsTimelineEntry(
-                    date: dayStart,
-                    snapshot: GoalQueries.snapshot(of: goals, limit: Self.snapshotLimit, now: dayStart, calendar: calendar, locale: locale)
-                )
-            )
-        }
-        return result
     }
 
     /// Stable printable name for a widget family (avoids depending on descriptions).
