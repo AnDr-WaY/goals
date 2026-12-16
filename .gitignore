@@ -1,0 +1,10 @@
+build/
+.DS_Store
+xcuserdata/
+*.xcuserstate
+.build/
+.build-*/
+*.swp
+.idea/
+.vscode/
+.opencode/

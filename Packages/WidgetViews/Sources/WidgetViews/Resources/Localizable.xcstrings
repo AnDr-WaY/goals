@@ -1,0 +1,144 @@
+{
+  "sourceLanguage" : "ru",
+  "strings" : {
+    "col.completed" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Completed" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выполненные" } }
+      }
+    },
+    "col.dated" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "With dates" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "С датой" } }
+      }
+    },
+    "col.undated" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Without dates" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Без даты" } }
+      }
+    },
+    "date.none" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No date" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Без даты" } }
+      }
+    },
+    "goals.count.active" : {
+      "localizations" : {
+        "en" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld goal" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld goals" } } } } },
+        "ru" : { "variations" : { "plural" : { "few" : { "stringUnit" : { "state" : "translated", "value" : "%lld цели" } }, "many" : { "stringUnit" : { "state" : "translated", "value" : "%lld целей" } }, "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld цель" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld цели" } } } } }
+      }
+    },
+    "goals.count.overdue" : {
+      "localizations" : {
+        "en" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld overdue" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld overdue" } } } } },
+        "ru" : { "variations" : { "plural" : { "few" : { "stringUnit" : { "state" : "translated", "value" : "%lld просрочены" } }, "many" : { "stringUnit" : { "state" : "translated", "value" : "%lld просрочено" } }, "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld просрочена" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld просрочено" } } } } }
+      }
+    },
+    "intent.toggle.goal_id" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Goal identifier" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Идентификатор цели" } }
+      }
+    },
+    "intent.toggle.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Toggle goal completion" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Переключить выполнение цели" } }
+      }
+    },
+    "row.done.toggle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Mark goal as completed" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Отметить цель выполненной" } }
+      }
+    },
+    "row.undone.toggle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Mark goal as not completed" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Вернуть цель в активные" } }
+      }
+    },
+    "sample.done1" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Pay the internet bill" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Оплатить интернет" } }
+      }
+    },
+    "sample.done2" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Water the plants" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Полить цветы" } }
+      }
+    },
+    "sample.future" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Book a dentist appointment" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Записаться к стоматологу" } }
+      }
+    },
+    "sample.overdue" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Send the report to the client" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Отправить отчёт клиенту" } }
+      }
+    },
+    "sample.today" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Buy theatre tickets" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Купить билеты в театр" } }
+      }
+    },
+    "sample.tomorrow" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Call mom" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Позвонить маме" } }
+      }
+    },
+    "sample.undated" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Idea: build a frame for photos" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Идея: сделать рамку для фотографий" } }
+      }
+    },
+    "widget.all_done" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "All done" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Всё сделано" } }
+      }
+    },
+    "widget.all_done.count" : {
+      "localizations" : {
+        "en" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld completed" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld completed" } } } } },
+        "ru" : { "variations" : { "plural" : { "few" : { "stringUnit" : { "state" : "translated", "value" : "%lld выполнены" } }, "many" : { "stringUnit" : { "state" : "translated", "value" : "%lld выполнено" } }, "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld выполнена" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld выполнено" } } } } }
+      }
+    },
+    "widget.empty.hint" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open Goals to add one" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Откройте «Цели», чтобы добавить" } }
+      }
+    },
+    "widget.empty.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No goals yet" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Пока нет целей" } }
+      }
+    },
+    "widget.header" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Goals" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Цели" } }
+      }
+    },
+    "widget.more" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "+%lld more" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "+ %lld ещё" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

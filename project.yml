@@ -1,0 +1,85 @@
+name: Goals
+options:
+  bundleIdPrefix: com.andrway
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    ENABLE_APP_SANDBOX: "NO"
+    ENABLE_HARDENED_RUNTIME: "NO"
+    CODE_SIGN_INJECT_BASE_ENTITLEMENTS: "NO"
+    ENABLE_USER_SELECTED_FILES: ""
+    SWIFT_STRICT_CONCURRENCY: minimal
+    DEVELOPMENT_LANGUAGE: "ru"
+packages:
+  GoalsCore:
+    path: Packages/GoalsCore
+  WidgetViews:
+    path: Packages/WidgetViews
+targets:
+  Goals:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        type: syncedFolder
+    dependencies:
+      - package: GoalsCore
+      - target: GoalsWidget
+        embed: true
+    info:
+      path: Config/App-Info.plist
+      properties:
+        CFBundleDisplayName: "Цели"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSApplicationCategoryType: public.app-category.productivity
+        NSHumanReadableCopyright: ""
+        CFBundleURLTypes:
+          - CFBundleURLName: com.andrway.goals
+            CFBundleURLSchemes:
+              - goals
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.andrway.goals
+        PRODUCT_NAME: Goals
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  GoalsWidget:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: GoalsWidget
+        type: syncedFolder
+    dependencies:
+      - package: GoalsCore
+      - package: WidgetViews
+    info:
+      path: Config/Widget-Info.plist
+      properties:
+        CFBundleDisplayName: "Цели"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.andrway.goals.widget
+        PRODUCT_NAME: GoalsWidget
+        SKIP_INSTALL: "YES"
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME: WidgetBackground
+schemes:
+  Goals:
+    build:
+      targets:
+        Goals: all
+        GoalsWidget: all
+    run:
+      config: Debug
