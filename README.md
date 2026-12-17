@@ -1,127 +1,100 @@
-# «Цели» (Goals) — список дел и виджет на рабочий стол macOS
+# «Цели» (Goals) — to-do list & desktop widget for macOS
 
-Минимальное личное приложение для macOS и настоящий системный виджет
-WidgetKit: короткий список целей («что мне нужно сделать»), у каждой —
-необязательный срок. Список виден на рабочем столе, правится в маленьком
-окне редактора, а в виджете строки можно отмечать выполненными.
+**English** · [Русский](README.ru.md)
 
-Почему так: WidgetKit не поддерживает ввод текста в виджетах — виджет
-только отображает заранее подготовленные снимки (timeline entries).
-Поэтому текст и даты вводятся в окне редактора, виджет лишь показывает
-снимок и toggle-строки через AppIntent. Это системный виджет из галереи
-macOS, а не картинка и не веб-обёртка.
+A minimal personal macOS app and a real system WidgetKit widget: a short list of goals
+("what I need to do"), each with an optional due date. The list is visible on the desktop,
+edited in a small editor window, and rows can be ticked off right in the widget.
 
-## Возможности v1
+Why built this way: WidgetKit does not support text input in widgets — a widget only
+renders precomputed timeline snapshots. So text and dates are entered in the editor
+window; the widget shows a snapshot and toggles rows through an AppIntent. This is a
+system gallery widget, not a picture or a web wrapper.
 
-- Виджеты 4 размеров (kind "GoalsWidget"): systemSmall, systemMedium,
-  systemLarge, systemExtraLarge. Порядок задаёт ядро GoalsCore: сначала
-  просроченные, затем по дате по возрастанию, затем без даты (новые выше);
-  выполненные — отдельным приглушённым блоком. Шапка «Цели» + чип счётчика
-  активных, при просрочке чип показывает их число; красный — только дата
-  просрочки и чип. Состояния «Пока нет целей» и «Всё сделано» спокойные.
-- Редактор 520×480 (минимум 420×320): текст + компактный DatePicker только
-  по календарным дням, без времени. Если даты нет, вместо пикера — кнопка
-  «Без даты» (ключ date.none): тап ставит сегодняшнюю дату, после чего
-  появляется настоящий DatePicker. Это осознанное отступление от §4.3
-  («пикер показывает пусто»): у SwiftUI на macOS нет DatePicker с
-  необязательной датой — инициализаторов с Binding<Date?> нет в SDK вообще
-  (проверено по SwiftUI.swiftinterface macOS 27.3), nil в непустом binding
-  показал бы дату-заглушку. Кнопка очистки даты (date.clear, ×) видна только
-  когда дата задана; пустая строка без текста и даты при потере фокуса
-  удаляется молча. Выполненные — в свёрнутой секции «Выполненные · N»,
-  в редакторе перечёркнуты, в виджете — без зачёркивания. Автосейв
-  не позже 300 мс + перезагрузка виджетов; автосейв никогда не
-  переписывает текст строки, которую сейчас редактируют: пробелы по
-  краям (в т.ч. только что набранный пробел между словами) сохраняются
-  локально во время ввода и обрезаются только в хранилище; закрытие окна не завершает app
-  (одна сцена `Window` + `applicationShouldTerminateAfterLastWindowClosed`
-  = false: без делегата SwiftUI завершает приложение при закрытии единственного
-  окна `Window` — измерено на scratch-приложении, см. «Статус проверки»).
-  Перезагрузка виджетов после автосейва немедленная, плюс одна отложенная
-  (~2 с после последней правки, предыдущая отменяется при новых правках):
-  chronod душит серии reload-запросов в foreground
-  (`externalRequestTimelineReloadFilter … Throttling`), и без хвостового
-  reload виджет после быстрой серии toggle мог остаться на промежуточном
-  состоянии; при уходе приложения в неактивное состояние после свежего
-  сейва — ещё один reload сразу (`handleResignActive`).
-- Если goals.json не читается (битый файл), редактор показывает сверху
-  немодальную плашку «Файл целей повреждён и не прочитан — список пуст…»
-  (ключ editor.store.corrupt, ru/en; закрывается кнопкой «Скрыть»), список
-  пуст, редактирование работает, в лог пишется error. Ядро перед первой
-  перезаписью сохраняет копию повреждённого файла рядом
-  (`goals.json.corrupt-<дата и время>`).
+Normative docs: [UX specification](docs/research/goals-ux-spec.md) (binding) and
+[WidgetKit tech notes](docs/research/widgetkit-macos-tech.md) (Q1–Q8, incl. the Q3
+troubleshooting ladder and Q4 log predicates).
 
-| Размер | Показывает | Toggle строки | Тап |
+## Features (v1)
+
+- Widgets in 4 sizes (kind `GoalsWidget`): systemSmall, systemMedium, systemLarge,
+  systemExtraLarge. Order is defined by GoalsCore: overdue first, then by due date
+  ascending, then undated (newer first); completed goals form a separate muted block.
+  Header «Цели» plus an active-count chip; when anything is overdue the chip shows the
+  overdue count instead. Red is used only for overdue dates and the chip. The
+  "No goals yet" and "All done" states are calm and centred.
+- Editor (520×480, minimum 420×320): text field plus a compact calendar-only
+  DatePicker. With no date there is a "No date" button instead of the picker (SwiftUI
+  has no optional-date DatePicker on macOS): tapping it sets today, after which the real
+  picker appears; a × button clears the date. An empty row is removed silently on focus
+  loss. Completed goals live in a collapsed "Completed · N" section (struck through in
+  the editor, not in the widget). Autosave within 300 ms plus a widget reload; autosave
+  never rewrites the text of the row being edited (edge spaces are kept locally while
+  typing and trimmed only in storage). Closing the window does not quit the app
+  (single `Window` scene + `applicationShouldTerminateAfterLastWindowClosed = false`).
+  Reloads: immediate after every save, plus one trailing reload ~2 s after the last
+  edit (previous trailing reload cancelled by new edits) because chronod throttles
+  burst reloads in the foreground; one more reload on resign-active after a fresh save.
+- If `goals.json` cannot be read (corrupt file), the editor shows a non-modal banner,
+  the list starts empty, editing still works, and an error is logged. Before the first
+  overwrite the core saves a copy of the damaged file next to it
+  (`goals.json.corrupt-<timestamp>`).
+
+| Size | Shows | Row toggle | Tap |
 |---|---|---|---|
-| systemSmall | до 3 активных | нет | весь виджет → goals://editor |
-| systemMedium | до 3 активных | да | шапка/«Открыть» → редактор |
-| systemLarge | до 6 активных + до 2 выполненных (всегда, когда есть выполненные — addendum §9) | да, и у выполненных | шапка → редактор |
-| systemExtraLarge | 2 колонки: с датой до 8; без даты до 4 и выполненных до 3 | да | шапка → редактор |
+| systemSmall | up to 3 active | no | whole widget → `goals://editor` |
+| systemMedium | up to 3 active | yes | header / "Open" → editor |
+| systemLarge | up to 6 active + up to 2 completed (always when any completed exist) | yes, incl. completed | header → editor |
+| systemExtraLarge | two columns: dated up to 8; undated up to 4 and completed up to 3 | yes | header → editor |
 
-Горячие клавиши редактора (UX-спецификация §4.4):
+Editor keyboard (UX spec §4.4): ⌘N new row at the top of active with focus; Enter new
+row below current with focus; Esc removes an empty row, otherwise returns focus to the
+list; Backspace in an empty undated row deletes it; Tab/⇧Tab is the standard macOS
+focus loop. Returns/Esc/Backspace are handled via `.onKeyPress` on the text field;
+⌘N via the toolbar button's `keyboardShortcut` (the "New Window" menu item is removed).
+The full keyboard flow has **not** been agent-verified (synthetic input is forbidden by
+project rules) — see "Verification status".
 
-| Клавиша | Поведение |
-|---|---|
-| ⌘N | новая строка сверху активных, фокус в тексте |
-| Enter | новая строка ниже текущей, фокус в ней |
-| Esc | убрать пустую строку; непустую — вернуть фокус списку |
-| Backspace в пустой строке | удалить строку (нет текста и даты) |
-| Tab / ⇧Tab | стандартный обход фокуса системы: текст → следующее поле строки |
+## Requirements
 
-Как реализовано: Return/Esc/Backspace — `.onKeyPress` на TextField
-(`axis: .vertical`): Return возвращает `.handled`, то есть переноса строки
-не вставляет; ⌘N — `keyboardShortcut` кнопки тулбара при убранном пункте
-меню «Новое окно» (`CommandGroup(replacing: .newItem)`). Отдельной
-обработки Tab/⇧Tab нет — это штатный key loop macOS, а не «текст → дата →
-следующая строка» из §4.4. Весь клавиатурный поток агентом **не проверен**
-(синтетический ввод запрещён правилами) — в списке «Не проверено» ниже.
+- macOS 14.0+ (deployment target in project.yml and packages).
+- Xcode 26+/27; verified on the development machine: Xcode 27.3, macOS 27.2.1.
+- XcodeGen: `brew install xcodegen` (verified 2.49.0).
 
-Нормы по размерам и редактору — docs/research/goals-ux-spec.md (§2, §4 и
-addendum §9 от 2026-12-16: large показывает до 6 upcoming-строк и до 2
-выполненных за hairline всегда при непустом `snapshot.completed`; дата
-«Сегодня» — `primary` обычным начертанием `regular`, не `semibold`).
-
-## Требования
-
-- macOS 14.0+ (deployment target в project.yml и пакетах).
-- Xcode 26+/27; проверено на этой машине: Xcode 27.3, macOS 27.2.1.
-- XcodeGen: `brew install xcodegen` (проверено 2.49.0).
-
-## Быстрый старт
+## Quick start
 
 ```bash
-scripts/build.sh     # xcodegen generate + сборка app и виджета
-scripts/install.sh   # копия в ~/Applications/Goals.app, lsregister, ожидание pluginkit до 15 c
-scripts/open.sh      # открыть установленное приложение и goals://editor
+scripts/build.sh     # xcodegen generate + build app and widget
+scripts/install.sh   # copy to ~/Applications/Goals.app, lsregister, poll pluginkit up to 15 s
+scripts/open.sh      # open the installed app + goals://editor
 ```
 
-build.sh: env CONFIG=Release и DERIVED_DATA_PATH=... (по умолчанию Debug и
-build/DerivedData), лог всегда в build/logs/. install.sh без sudo/killall.
+build.sh: `CONFIG=Release` and `DERIVED_DATA_PATH=...` are supported (defaults: Debug and
+`build/DerivedData`); the log always goes to `build/logs/`. install.sh uses no sudo/killall.
+Always pass the built `.app` path explicitly for delivery — `install.sh` with no argument
+installs the Debug build from `build/DerivedData`.
 
-Фактический релизный путь, которым интегратор поставил приложение 2026-12-16:
+Actual release path used by the integrator on 2026-12-16:
 
 ```bash
 CONFIG=Release DERIVED_DATA_PATH=build/DerivedData-sandbox-fix scripts/build.sh
 scripts/install.sh build/DerivedData-sandbox-fix/Build/Products/Release/Goals.app
-scripts/open.sh   # ~/Applications/Goals.app + goals://editor
+scripts/open.sh
 ```
 
-install.sh без аргумента ставит Debug из build/DerivedData — для поставки
-всегда передавать путь релизной сборки явно.
+### Add the widget to the desktop (manual only)
 
-### Добавить виджет на рабочий стол (только вручную, Q4)
+There is no API to install a widget programmatically:
 
-API для программной установки виджета не существует:
+1. Right-click the desktop → "Edit Widgets". Alternative: click the date/time in the
+   menu bar → "Edit Widgets" at the bottom. For a render check, the Notification Center
+   is enough — the widget must draw there too.
+2. Find «Цели», pick a size, press "+" or drag it onto the desktop.
+3. Resize: right-click the widget. Remove: right-click → "Remove Widget".
+4. Small opens entirely on tap; in other sizes the «Цели» header opens the editor.
+   The circle at a row only toggles completion.
 
-1. Правый клик по рабочему столу → «Изменить виджеты». Второй путь: клик по
-   дате/времени в меню-баре → «Изменить виджеты» внизу; для проверки виджет
-   достаточно добавить в Notification Center — он и там должен отрисоваться.
-2. Найти «Цели», выбрать размер, нажать «+» или перетащить на стол.
-3. Сменить размер: правый клик по виджету. Убрать: правый клик → «Убрать виджет».
-4. Small открывается целиком по тапу; в остальных размерах редактор открывает
-   шапка «Цели». Кружок у строки только переключает выполненность.
-
-## Проверка
+## Verification
 
 ```bash
 scripts/verify.sh
@@ -130,385 +103,216 @@ swift test --package-path Packages/WidgetViews
 scripts/logs.sh
 ```
 
-Побочный эффект любой сборки: `xcodebuild` регистрирует собранную копию
-(и её appex) в LaunchServices/PlugInKit (шаг RegisterWithLaunchServices).
-Копии под build/ никогда не запускаются оттуда (правила AGENTS.md), но в
-`pluginkit -m -D -p com.apple.widgetkit-extension -v` они видны, а
-PlugInKit выбирает по времени регистрации. Поэтому: последней командой всегда
-`scripts/install.sh <путь собранного Goals.app>` (~/Applications становится
-самой свежей регистрацией), а устаревшие копии убирать
-`pluginkit -r <Path>` (install.sh и verify.sh шаг 5 печатают список и
-команду, ничего не удаляя). Запуск приложения это не ломает: LaunchServices
-для bundle id и схемы goals:// предпочитает ~/Applications/Goals.app
-(проверено `NSWorkspace.urlForApplication`, 2026-12-16).
+Side effect of every build: `xcodebuild` registers the built copy (and its appex) with
+LaunchServices/PlugInKit, so copies under `build/` appear in
+`pluginkit -m -D -p com.apple.widgetkit-extension -v` and PlugInKit resolves by
+registration time. Therefore the last build action is always
+`scripts/install.sh <built Goals.app>` (~/Applications becomes the freshest
+registration); stale copies are removed manually with `pluginkit -r <Path>`
+(install.sh and verify.sh step 5 list them and the command; they remove nothing).
+Launching the app is unaffected: LaunchServices prefers ~/Applications/Goals.app for
+the bundle id and the `goals://` scheme (verified via `NSWorkspace`, 2026-12-16).
 
-verify.sh как реализован (шапка скрипта — источник правды): шаг 1 —
-`swift test` пакетов GoalsCore и WidgetViews (scratch `.build-verify` внутри
-каждого пакета) плюс `xcodebuild test` хостируемого теста приложения
-GoalsTests (модель редактора, 33 теста; derived data build/DerivedData-verify); шаг 2 — `scripts/build.sh` с
-`DERIVED_DATA_PATH=build/DerivedData-verify`, требуется Goals.app с вложенным
-`GoalsWidget.appex`; шаг 3 — entitlements по S1 (FAIL, если appex без
-app-sandbox=true, если приложение с app-sandbox или Release-сборка
-несёт get-task-allow; печатается Identifier); шаг 4 — наличие
-`Metadata.appintents` в appex; шаг 5 — регистрация в pluginkit (WARN, если
-приложение ещё не установлено, и WARN на каждую регистрацию вне
-~/Applications/Goals.app); шаг 6 — информационные логи за 10 минут
-(процесс GoalsWidget, chronod с нашим bundle id, sandbox deny по goals.json;
-никогда не FAIL). Скрипт ничего не ставит и не запускает; выход ненулевой
-только при FAIL.
+verify.sh steps: (1) `swift test` for GoalsCore and WidgetViews plus hosted GoalsTests
+(editor model); (2) build via scripts/build.sh, requires the appex inside Goals.app;
+(3) S1 entitlements — FAIL if the appex lacks `app-sandbox`, if the app carries it, or
+if a Release build carries get-task-allow; (4) `Metadata.appintents` present in the
+appex; (5) pluginkit registration (WARN if not installed, WARN per build-copy);
+(6) informational logs for 10 minutes (never FAIL). The script installs and launches
+nothing; non-zero exit only on FAIL.
 
-Снимки виджетов лежат в `build/snapshots/widget/` (56 PNG: 4 размера ×
-7 состояний × светлая/тёмная тема; генерируются ImageRenderer-тестами
-WidgetViews на настоящих кадрах macOS — small 164×164, medium 344×164,
-large 344×344, extraLarge 704×344, все углы 27.88; измерено по именам
-файлов chronod 2026-12-16 на macOS 27.2.1, см. Q1 в
-`docs/research/widgetkit-macos-tech.md`. iOS-размеры 170×170 / 364×170 /
-364×382 / 795×379 остались только комментарием в тестах).
-На истинных кадрах полные стеки (XL: 8 датированных + подпись + подвал;
-large: 6 upcoming + 2 выполненных + подвал) упирались в ноль запаса
-против отступа 12 pt, поэтому подвал «+ N ещё» теперь скрывается ровно
-для этих полных стеков (правила GoalsLayout, покрыты юнит-тестами;
-число активных по-прежнему показывает чип в шапке). Тесты не доказывают попадание виджета в галерею — это только
-ручная установка на стол.
+Widget snapshots live in `build/snapshots/widget/` (56 PNGs: 4 sizes × 7 states ×
+light/dark), generated by ImageRenderer tests at the calibrated macOS frames
+(small 164×164, medium 344×164, large 344×344, extraLarge 704×344 pt, corner radius
+27.88 — measured from chronod cache file names on macOS 27.2.1, 2026-12-16). At the true
+frames the full stacks (XL 8 dated + caption + footer; large 6 upcoming + 2 completed +
+footer) had zero slack against the 12 pt inset, so the "+ N more" footer is hidden for
+exactly those full stacks (the header chip still shows the active count). Tests do not
+prove gallery visibility — that is a manual install step.
 
-Примечание к логам: строка «Editor loaded N goals» пишется уровнем Info,
-поэтому `log show` её не покажет без флага `--info` (или `--debug`).
+Note: the "Editor loaded N goals" log line is Info level; `log show` needs `--info`
+(or `--debug`) to see it.
 
-## Данные
+## Data
 
-- Путь: ~/Library/Containers/com.andrway.goals.widget/Data/Library/Application Support/Goals/goals.json,
-  рядом служебный goals.json.lock: стор живёт в sandbox-контейнере
-  виджетного расширения (дизайн S1, см. «Риск Q2» ниже). Песочный виджет
-  видит его как свой Library/Application Support, непесочное приложение
-  пишет по тому же физическому пути по конвенции (StoreLocation.shared:
-  App Group → собственный контейнер процесса с app-sandbox → контейнер
-  виджета). Каталог создаётся кодом при доступе (directoryURL). OLD-путь
-  ~/Library/Application Support/Goals/ больше не используется.
-- Формат: pretty JSON, отсортированные ключи, даты ISO-8601 (до секунды).
-  Схема v1: {schemaVersion: 1, updatedAt, goals: [...]}; у цели поля id (UUID),
-  text (обрезан), dueDate (дата или null, хранится началом дня), isDone,
-  createdAt, updatedAt. Запись атомарна (temp + rename) под внутрипроцессным
-  замком и межпроцессной блокировкой .lock. Битый/отсутствующий файл не
-  роняет чтение: возвращается пустой список, причина помнится в ядре.
-- Сброс: выйти из приложения и удалить goals.json (при желании и .lock).
-  Бэкап — обычная копия файла.
-- Запись через протокол: `GoalStoring` реализует `mutate` с дефолтной
-  реализацией load → body → save; `GoalFileStore` переопределяет его под
-  внутрипроцессным и межпроцессным замками на весь read-modify-write.
-  Редактор (`EditorModel`) и `ToggleGoalDoneIntent` ходят только через
-  `GoalStoring.mutate` — кастов к `GoalFileStore` в них нет.
-- Посев 2026-12-16: файла goals.json не существовало, интегратор создал его
-  через GoalsCore (`GoalFileStore(location: .shared).mutate`): 5 целей —
-  «Это пример — удали меня и добавь свои» (−2 дня), «Купить билеты в театр»
-  (сегодня), «Позвонить маме» (завтра), «Записаться к стоматологу» (+5 дней),
-  «Идея: сделать рамку для фотографий» (без даты). Это примеры для первого
-  запуска; удаляются в редакторе как обычные строки. В фикс-волне 2b (S1)
-  файл перенесён из старого пути в контейнер виджета, старый .lock удалён
-  (см. «Статус проверки»).
+- Path: `~/Library/Containers/com.andrway.goals.widget/Data/Library/Application Support/Goals/goals.json`
+  (plus `goals.json.lock`). The store lives in the sandboxed widget extension's
+  container (design S1 below); the non-sandboxed app addresses the same physical path
+  by convention (`StoreLocation.shared`: App Group container only when the entitlement
+  is actually present in the process (SecTask check — a bare containerURL is not
+  availability), else the process's own Application Support when it carries app-sandbox
+  (the widget), else the widget container). The old `~/Library/Application Support/Goals`
+  path is no longer used. The directory is created by code on access.
+- Format: pretty JSON, sorted keys, ISO-8601 dates (to the second). Schema v1:
+  `{schemaVersion: 1, updatedAt, goals: [...]}`; per goal: `id` (UUID), `text` (trimmed),
+  `dueDate` (date or null, stored as start of day), `isDone`, `createdAt`, `updatedAt`.
+  Writes are atomic (temp + rename) under an in-process lock and a cross-process
+  `.lock` file. A corrupt/missing file never crashes reads: an empty list is returned
+  and the reason is remembered in the core.
+- Reset: quit the app and delete `goals.json` (and `.lock` if desired).
+  Backup is a plain file copy.
+- Writes go through the `GoalStoring` protocol: `mutate` defaults to load → body → save;
+  `GoalFileStore` overrides it with the full read-modify-write under both locks.
+  `EditorModel` and `ToggleGoalDoneIntent` only use `GoalStoring.mutate`.
+- Seed (2026-12-16): the store did not exist; the integrator created it via GoalsCore
+  with 5 example goals ("Это пример — удали меня и добавь свои" −2 days, "Купить билеты
+  в театр" today, "Позвонить маме" tomorrow, "Записаться к стоматологу" +5 days,
+  "Идея: сделать рамку для фотографий" undated). They are ordinary rows, deleted in the
+  editor like any others.
 
-## Если виджет не появился или пустой (лестница Q3)
+## If the widget does not appear or is empty
 
-Полная версия — docs/research/widgetkit-macos-tech.md Q3, идти сверху вниз:
+Full Q3 ladder: `docs/research/widgetkit-macos-tech.md` Q3. Short version, top to bottom:
 
-1. Запустить приложение (scripts/open.sh) — PlugInKit находит расширение.
-2. Подождать ~30 c, снова открыть галерею, найти «Цели».
-3. pluginkit -m -p com.apple.widgetkit-extension -v | grep -i goals — плохи
-   маркеры `-` (ignore), `=` (superseded), `!` (только для отладчика);
-   на этой машине у установленного расширения маркера нет вовсе, и chronod
-   его всё равно загружает (проверено 2026-12-16). Все копии:
-   pluginkit -mAvvv -i com.andrway.goals.widget, а физические копии (в том
-   числе под build/) — pluginkit -m -D -p com.apple.widgetkit-extension -v.
-   Копии под build/ появляются от каждой сборки — убрать pluginkit -r <Path>.
-4. Не выбрано: pluginkit -e use -i com.andrway.goals.widget
-5. Перезапустить приложение; изменить цель — приложение вызовет reload.
-6. Стабильный путь: ставить только scripts/install.sh в ~/Applications;
-   регистрации на хэши DerivedData в build/ устаревают после чистых сборок.
-7. Дубли убрать: pluginkit -r /path/to/OldApp.app/Contents/PlugIns/GoalsWidget.appex;
-   добавить обратно: pluginkit -a ~/Applications/Goals.app/Contents/PlugIns/GoalsWidget.appex;
-   lsregister -u /path/to/OldApp.app меняет базу регистраций — осознанно.
-8. Вручную: killall chronod (демон перезапустится сам).
-9. Остался в pending-списке chronod (defaults read com.apple.chronod) после
-   шага 8 — это упаковка/подпись, идти в Q2 ниже, а не удалять plist.
-10. Выход из системы и вход — последний рубеж.
+1. Launch the app (`scripts/open.sh`) — PlugInKit then finds the extension.
+2. Wait ~30 s, reopen the gallery, look for «Цели».
+3. `pluginkit -m -p com.apple.widgetkit-extension -v | grep -i goals` — markers `-`
+   (ignore), `=` (superseded), `!` (debugger only) are bad; on this machine the
+   installed extension has no marker and chronod still loads it.
+4. Not selected: `pluginkit -e use -i com.andrway.goals.widget`.
+5. Relaunch the app; change a goal — the app calls reload.
+6. Stable path: install only via scripts/install.sh to ~/Applications.
+7. Remove duplicates: `pluginkit -r <appex path>`; add back:
+   `pluginkit -a ~/Applications/Goals.app/Contents/PlugIns/GoalsWidget.appex`.
+8. Manual only: `killall chronod` (the daemon restarts itself). Agent scripts never do this.
+9. Still pending in chronod's list after step 8 — packaging/signing; see Q2 below.
+10. Log out and back in — last resort.
 
-### Q2 разрешён дизайном S1 (2026-12-16): pkd отклонял непесочный appex
+### Q2 resolved by design S1 (2026-12-16): pkd rejected the non-sandboxed appex
 
-V1 (appex без песочницы) на этой машине не заработал: pkd отверг
-расширение ещё до chronod — строка системного лога:
-`rejecting; Ignoring mis-configured plugin at [~/Applications/Goals.app/Contents/PlugIns/GoalsWidget.appex]: plug-ins must be sandboxed`.
-То есть любой plug-in на macOS обязан нести entitlement
-`com.apple.security.app-sandbox`, иначе PlugInKit его не регистрирует —
-схема «оба процесса непесочные, один файл» нежизнеспособна.
+V1 (appex without sandbox) never worked on this machine: pkd rejected the extension
+before chronod with "plug-ins must be sandboxed". Any macOS plug-in must carry
+`com.apple.security.app-sandbox`, so "both processes non-sandboxed, one file" is not viable.
 
-Дизайн S1 (фикс-волна 2b): песочным становится только расширение (в его
-entitlements единственный ключ — app-sandbox=true), приложение остаётся
-непесочным (как Stats/Todoist на этой машине), подпись по-прежнему
-ad-hoc без команды. Общий стор переехал в sandbox-контейнер расширения:
-`~/Library/Containers/com.andrway.goals.widget/Data/Library/Application Support/Goals/goals.json`.
-Песочный виджет обращается к нему как к своему Library/Application
-Support, непесочное приложение пишет по тому же физическому пути по
-конвенции (StoreLocation.shared; порядок: App Group → собственный
-контейнер процесса с app-sandbox → контейнер виджета). Ветка App Group
-в коде сохранена для будущего iOS/App Store варианта с командной
-подписью; Fallback A (team-префиксный App Group) для macOS больше не
-нужен, пока размещение не докажет обратное.
+Design S1: only the extension is sandboxed (its single entitlement is
+app-sandbox=true); the app stays non-sandboxed; signing remains ad-hoc without a team.
+The shared store moved into the extension's sandbox container (path above). The App
+Group branch remains in code for a future team-signed iOS/App Store variant. Verified:
+pluginkit registers the extension from ~/Applications; chronod launches the widget
+process itself; the provider reads the migrated store and builds timelines
+successfully; no sandbox deny on goals.json. Not verified: gallery visibility, first
+desktop placement, live toggle from a placed widget (owner steps above).
 
-Проверено на этой машине (детали — «Статус проверки»): pluginkit
-регистрирует расширение из ~/Applications; chronod сам запускает
-процесс виджета; провайдер читает мигрировавший стор (active=5,
-storeFailure=none) и строит timeline успешно. Не проверено: появление
-в галерее, первое размещение на столе, живой toggle из размещённого
-виджета — это ручные шаги владельца.
+## Architecture
 
-## Архитектура
+| Path | Role |
+|---|---|
+| `project.yml` | source of truth for the Xcode project (XcodeGen 2.49.0): targets, packages, bundle ids, signing |
+| `Config/*.plist`, `Config/GoalsWidget.entitlements`, `Goals.xcodeproj/` | generated by XcodeGen — never hand-edit |
+| `App/` | the «Цели» app: editor window, `goals://editor` / `goals://add` deep links |
+| `AppTests/` | hosted tests of the editor model (GoalsTests target) |
+| `GoalsWidget/` | @main WidgetBundle, TimelineProvider (now + next 7 midnights, policy .atEnd, snapshot limit 12), family switch, containerBackground |
+| `Packages/GoalsCore` | model, JSON store, queries/sorting/statuses, Foundation date labels, deep links, `WidgetReloader.kind = "GoalsWidget"` |
+| `Packages/WidgetViews` | pure SwiftUI views for 4 families, ToggleGoalDoneIntent, samples, ru/en catalogs, PNG snapshot tests |
+| `scripts/` | build/install/open/logs/make-icon/verify |
+| `docs/research/` | UX specification (normative) + WidgetKit tech review Q1–Q8 |
 
-| Путь | Назначение | Кто меняет |
-|---|---|---|
-| project.yml | источник правды XcodeGen: цели, пакеты, bundle id, подпись | владелец; после правки `xcodegen generate` |
-| Config/*.plist, Goals.xcodeproj | сгенерированные plist и проект | никто руками |
-| App/ | приложение «Цели»: редактор, goals://editor, goals://add | разработка приложения |
-| AppTests/ | хостируемые тесты модели редактора (цель GoalsTests) | тесты приложения |
-| GoalsWidget/ | WidgetBundle, TimelineProvider, switch размеров, containerBackground | разработка виджета |
-| Packages/GoalsCore | модель, JSON-хранилище, сортировка/статусы, даты из Foundation, deep links, WidgetReloader kind "GoalsWidget" | ядро, редко и с тестами |
-| Packages/WidgetViews | представления 4 размеров, ToggleGoalDoneIntent, сэмплы, каталоги ru/en, PNG-тесты | представления виджета |
-| scripts/ | build/install/open/logs/make-icon/verify | любой, аккуратно |
-| docs/research/ | UX-спецификация (нормативна) + технический обзор Q1–Q8 | новые решения — сюда |
+Data flow: editor → goals.json (atomic, locked; all writes via `GoalStoring.mutate`) →
+`reloadTimelines(ofKind: "GoalsWidget")` → provider reads the file and builds the
+timeline (entry "now" + next 7 midnights, each with its own snapshot — today/tomorrow/
+overdue labels recomputed per entry; policy `.atEnd`; snapshot limit 12). Interactivity
+is decided once by `GoalsWidgetEntryView.interactiveFamilies`
+(.systemMedium/.systemLarge/.systemExtraLarge); small has no toggle and opens via
+`widgetURL goals://editor`. Toggle in the widget → same code flips `isDone` in
+goals.json → reloadTimelines; the app need not be open. Views render only from timeline
+entries: no store reads, no network, no `Date()` inside views.
 
-Поток данных: редактор → goals.json (атомарно, под блокировкой; все записи —
-через `GoalStoring.mutate`, у `GoalFileStore` — под замками) →
-reloadTimelines(ofKind: "GoalsWidget") → провайдер читает файл и строит
-timeline (`GoalTimeline.entries` в GoalsCore): запись «сейчас» + на ближайшие 7 полночей, каждая со своим запись «сейчас» + на ближайшие 7 полночей, каждая со своим
-снимком (даты «сегодня/завтра/просрочено» пересчитываются к сроку), policy
-`.atEnd`. Снимок запрашивается с лимитом 12
-(`GoalsTimelineProvider.snapshotLimit`) — XL показывает до 8 dated + 4
-undated строк. Интерактивность задаёт одна константа
-`GoalsWidgetEntryView.interactiveFamilies` = [.systemMedium, .systemLarge,
-.systemExtraLarge]; у small toggle нет, и весь виджет открывается через
-`widgetURL goals://editor`.
-Toggle в виджете → тот же код меняет isDone в goals.json → reloadTimelines;
-приложение открывать не нужно. Представление рендерится только из записи
-timeline: без чтения файла, сети и «текущего» Date() внутри view.
+Identifiers: app `com.andrway.goals`, extension `com.andrway.goals.widget`, kind
+`"GoalsWidget"`, URL scheme `goals`, display name «Цели» everywhere. Visible widget
+name/description are catalog keys `widget.displayName` (ru «Цели» / en "Goals") and
+`widget.description` (ru "Список ваших целей и сроков" / en "Your goals and due dates").
 
-Идентификаторы: app com.andrway.goals, расширение com.andrway.goals.widget,
-kind "GoalsWidget" (`WidgetReloader.kind`; ключ самого виджета в
-GoalsWidget.swift — `StaticConfiguration(kind: WidgetReloader.kind, …)`),
-схема URL goals, имя везде «Цели». Видимое имя и описание виджета —
-ключи каталога GoalsWidget: `widget.displayName` (ru «Цели» / en “Goals”)
-и `widget.description` (ru «Список ваших целей и сроков» / en “Your goals
-and due dates”).
+Why synced folders + XcodeGen: App/ and GoalsWidget/ targets are Xcode synchronized
+folders, so new .swift files need no pbxproj edits; plists live outside the synced
+folders (Config/). project.yml is the single source of target configuration.
 
-Почему synced folders + XcodeGen: цели App/ и GoalsWidget/ — synchronized
-folders Xcode, новые .swift подхватываются без перегенерации и правок
-pbxproj; plist лежат вне папок синхронизации (Config/), чтобы не
-дублироваться. project.yml — единственный источник конфигурации целей.
+Why no App Group (design S1): pkd requires plug-ins to be sandboxed, but an ad-hoc
+Team ID cannot be issued an App Group with a team prefix (macOS compares the prefix
+with the team; a team/profile is required), and a plain `group.*` outside the App
+Store needs registration. So the store lives in the widget extension's sandbox
+container and the app addresses it by path convention.
 
-Почему без App Group (дизайн S1): pkd требует песочность plug-in-ов, но
-App Group с префиксом команды для ad-hoc подписи не выдать (macOS
-сверяет префикс с командой, нужна команда и/или профиль), а обычный
-group.* вне App Store требует регистрации. Поэтому общий стор живёт в
-sandbox-контейнере виджетного расширения, а приложение адресует его по
-конвенции пути. При этом StoreLocation на macOS считает группу
-доступной, только если entitlement реально есть в процессе (проверка
-SecTask, подтверждена пробным бинарём): голая формула containerURL в
-бесправном процессе врёт и уводила бы в несуществующий путь. Ветка App
-Group сохранена в коде для будущего командного/iOS варианта и
-приоритетна, если entitlement появится.
-
-## Разработка
+## Development
 
 ```bash
-scripts/build.sh            # Debug; CONFIG=Release — релизная сборка
+scripts/build.sh            # Debug; CONFIG=Release for a release build
 DERIVED_DATA_PATH=build/DerivedData-<agent> scripts/build.sh
 swift test --package-path Packages/GoalsCore --scratch-path build/scratch-core-<agent>
 swift test --package-path Packages/WidgetViews --scratch-path build/scratch-widgetviews-<agent>
-xcodebuild test -project Goals.xcodeproj -scheme Goals -destination 'platform=macOS' -derivedDataPath build/DerivedData-<agent>-tests  # GoalsTests (hosted)
-xcodegen generate           # после любой правки project.yml
+xcodebuild test -project Goals.xcodeproj -scheme Goals -destination 'platform=macOS' -derivedDataPath build/DerivedData-<agent>-tests
+xcodegen generate           # after ANY project.yml change
 ```
 
-Правила: Swift 5 language mode (проект 5.0, пакеты tools 5.9/.v5, строгая
-конкурентность minimal); строки только через String Catalogs ru+en с
-plural-вариациями (UX §5), даты — только из DateText/Foundation, никогда
-вручную в UI; Config/*.plist и pbxproj руками не трогать; не запускать и
-не ставить приложение из build/ (только install.sh в ~/Applications).
+Rules: Swift 5 language mode everywhere (project SWIFT_VERSION 5.0; packages
+swift-tools 5.9, swiftLanguageVersions [.v5]); no hard-coded user-facing strings — all
+copy via String Catalogs (ru default + en, plural variations per UX spec §5, never
+concatenate "N" + noun); dates are never hand-formatted in UI (use
+`GoalViewItem.dateLabel` / `DateText` from GoalsCore); never hand-edit
+Config/*.plist or project.pbxproj; never launch or install from build/DerivedData —
+install only via scripts/install.sh to ~/Applications/Goals.app; the widget appex is
+sandboxed (only app-sandbox entitlement), the app is not, signing is ad-hoc without a
+team, and verify.sh step 3 FAILs if this drifts or a Release build carries
+get-task-allow. The app icon is redrawn deterministically with CoreGraphics only:
+`swift scripts/make-icon.swift`.
 
-Сменить bundle id/имя: менять PRODUCT_BUNDLE_IDENTIFIER и
-CFBundleDisplayName в project.yml у обеих целей (и CFBundleURLName схемы
-goals), затем xcodegen generate + полная пересборка; смена id создаст
-вторую регистрацию виджета (шаг 7 лестницы выше). Иконка перерисовывается
-целиком и детерминированно, только CoreGraphics: swift scripts/make-icon.swift
-(по умолчанию пишет в App/Resources/Assets.xcassets/AppIcon.appiconset).
+To change bundle id/name: edit PRODUCT_BUNDLE_IDENTIFIER and CFBundleDisplayName in
+project.yml for both targets (and the goals scheme's CFBundleURLName), then
+`xcodegen generate` + full rebuild; a new id creates a second widget registration
+(Q3 ladder step 7).
 
 ## Roadmap
 
-- iOS: App Group обязательна, подпись командой; GoalsCore и WidgetViews уже
-  объявляют iOS 17 — нужны только iOS-app и WidgetKit-таргет поверх тех же
-  пакетов. На iOS только зарегистрированная group.… в provisioning profile,
-  team-префиксы не поддерживаются.
-- Вне v1: menu bar extra / launch-at-login, iCloud-синхронизация,
-  повторяющиеся цели, напоминания/уведомления, приоритеты/теги/категории,
-  поиск, ручная сортировка, кастомные темы.
+- iOS: App Group mandatory, team signing; GoalsCore and WidgetViews already declare
+  iOS 17 — only an iOS app and WidgetKit target on top of the same packages are needed.
+- Beyond v1: menu bar extra / launch at login, iCloud sync, repeating goals,
+  reminders/notifications, priorities/tags/categories, search, manual sorting,
+  custom themes.
 
-## Статус проверки
+## Verification status
 
-Обновлено интегратором фикс-волны 2b (дизайн S1) 2026-12-16 по
-фактическим прогонам на этой машине (Xcode 27.3, XcodeGen 2.49.0).
-Раздел v1 заменён: непесочный appex v1 не регистрировался в pluginkit —
-pkd отклонял его как mis-configured plug-in (см. «Риск Q2» ниже).
-Непроверенное честно помечено «не проверено».
+Updated by the integrator, fix wave 2b (2026-12-16), from actual runs on this machine
+(Xcode 27.3, XcodeGen 2.49.0). Anything without evidence is marked "not verified".
 
-Проверено автоматически:
+Verified automatically:
 
-- Тесты: GoalsCore 65/65 (включая GoalTimeline: 8 записей, полуночи,
-  23-часовой DST-день, сдвиг «завтра → сегодня»; lenient decoding:
-  недостающие поля не роняют список), WidgetViews 13/13
-  (56 PNG-снимков), GoalsTests 28/28 (хостируемый таргет модели
-  редактора). В StoreLocationTests —
-  все ветки порядка S1 через инжектируемые пробы (App Group / свой
-  контейнер песочного процесса / контейнер виджета по конвенции) и
-  чистый построитель пути с временным домом; ни один тест не пишет в
-  реальный ~/Library (старый тест, создававший каталог под реальным
-  ~/Library/Application Support, заменён — обоснование в файле теста).
-- `scripts/verify.sh` (до установки): SUMMARY PASS=7 FAIL=0 WARN=1 —
-  тесты обоих пакетов, сборка с вложенным appex, шаг 3 по S1 (appex
-  несёт только app-sandbox=true; у приложения entitlements пусты;
-  get-task-allow отсутствует даже в Debug-сборке шага 2),
-  Metadata.appintents найден; WARN шага 5 — приложение ещё не было
-  установлено.
-- Release-сборка: `CONFIG=Release
-  DERIVED_DATA_PATH=build/DerivedData-sandbox-fix scripts/build.sh` →
-  `** BUILD SUCCEEDED **`, строк warning:/error: нет.
-- Подпись (Release): appex — только
-  `com.apple.security.app-sandbox = true`; приложение — entitlements
-  пусты (нет app-sandbox и нет get-task-allow);
-  `codesign --verify --deep --strict` — valid.
+- Tests: GoalsCore 65/65 (incl. GoalTimeline: 8 entries, midnights, 23-hour DST day,
+  tomorrow→today shift; lenient decoding), WidgetViews 15/15 (56 PNG snapshots),
+  GoalsTests 33/33 (hosted editor-model tests). StoreLocationTests cover all S1
+  branches via injected probes; no test writes to the real ~/Library.
+- `scripts/verify.sh`: SUMMARY PASS=9 FAIL=0 WARN=2 (both WARNs are stale build-copy
+  registrations from verify's own builds, cleaned afterwards); Release build succeeds
+  with no warning:/error: lines; `codesign --verify --deep --strict` valid; appex
+  carries only app-sandbox=true, the app's entitlements are empty;
+  `Metadata.appintents` present with `isDiscoverable: false`.
 
-Проверено на установленной копии (~/Applications/Goals.app, S1):
+Verified on the installed copy (~/Applications/Goals.app, S1): exactly 1 pluginkit
+plugin under ~/Applications; chronod launched the widget process itself; the provider
+in the sandboxed process read the migrated 5-goal store (`storeFailure=none`) and
+built timelines successfully (`Request ended … success`); no sandbox deny on
+goals.json. The owner then placed the widget, and chronod's own cache file names gave
+the true macOS frames (small 164×164, medium 344×164, large 344×344,
+extraLargeLandscape 704×344, corner radius 27.88 on macOS 27.2.1); snapshots were
+re-rendered at those frames and inspected (no clipping).
 
-- Установка: `scripts/install.sh build/DerivedData-sandbox-fix/Build/Products/Release/Goals.app`
-  — FOUND в poll pluginkit внутри install.sh; `pluginkit -mAvvv -i
-  com.andrway.goals.widget` показывает ровно 1 плагин, Path под
-  ~/Applications, Display Name «Цели». Последняя pkd-строка
-  «plug-ins must be sandboxed» — 11:40:47 по старой установленной
-  копии (до перестановки); после установки 11:41:02 таких строк нет
-  (только precedent/tie-breaker по дублирующим build-копиям).
-- chronod сам запустил процесс GoalsWidget (PID 49134, appex из
-  ~/Applications) после перезагрузки виджетов из редактора;
-  провайдер в песочном процессе: `timeline request
-  family=systemLarge entries=8 active=5 overdue=1 storeFailure=none`;
-  у chronod — `Request ended for GoalsWidget:systemLarge:(noIntent) -
-  success` и `Batch end - success` (также systemMedium). Строк
-  extensionsPendingDescriptorRefetch и «not entitled» в сканах за
-  5 минут нет; sandbox deny по goals.json нет. То есть песочный виджет
-  прочитал мигрировавший стор из своего контейнера и построил timeline.
-- Контейнер: `~/Library/Containers/com.andrway.goals.widget/` на этой
-  машине существовал ДО запуска фикс-волны 2b (metadata plist и скелет
-  Data — с 11:25; кто его создал, в этом прогоне не установлено).
-  Приложение при первом запуске по новому пути напечатало `Editor
-  loaded 0 goals` и само создало `Data/Library/Application
-  Support/Goals/` с пустым goals.json и .lock внутри существующего
-  контейнера. Прямой запуск appex-бинарника дал «An XPC Service cannot
-  be run directly», но между листингами до/после него metadata plist
-  контейнера вырос (665 → 31180 байт, 11:41) без строк ошибок
-  containermanagerd — система приняла/обновила контейнер на месте.
-  Не проверено: принятие системой «голого» каталога, созданного
-  приложением там, где системного контейнера никогда не было.
-- Данные: посеянный ещё при v1 файл (5 целей) перенесён в контейнер
-  виджета, старый goals.json.lock удалён; перезапуск — `Editor loaded
-  5 goals`; после всех прогонов стор цел (те же 5 целей). Приложение
-  оставлено запущенным.
+Not verified (honest; manual owner steps above):
 
-Ревью «review-app» (2026-12-16; сборка
-`CONFIG=Release DERIVED_DATA_PATH=build/DerivedData-review-app scripts/build.sh`
-— `** BUILD SUCCEEDED **`, строк warning:/error: нет):
+- Gallery visibility of «Цели» and first desktop/Notification Center placement —
+  agent-unverified (no API; keyboard/mouse input is forbidden by project rules).
+  chronod builds timelines on request, but gallery visibility is a separate step.
+- Live toggle-circle tap from a truly placed widget (Metadata.appintents is present;
+  a live tap was not performed by the agent).
+- Editor window visually and by keyboard (no window screenshot was taken, to avoid
+  triggering the screen-capture permission).
+- Adoption of a purely app-precreated container directory where the system never
+  created one (this machine's container existed before the S1 run).
 
-- Модель редактора проверена тестами во временном SwiftPM-пакете (копия
-  App/Model/EditorModel.swift поверх GoalsCore по абсолютному пути; в репо
-  тестов приложения по-прежнему нет): 28/28 — слияние с toggle виджета
-  (upsert текста сохраняет isDone из сторы; явный toggle редактора выигрывает;
-  изменения других целей не затираются), пустые/пробельные строки не
-  сохраняются, удаление пишется сразу, debounce схлопывает очередь в один
-  mutate, ошибки записи остаются в очереди, reloadFromStore не мешает правкам,
-  goals://add, плашка о битом файле. Два дефекта найдены и исправлены в App/
-  (см. отчёт ревьюера): debounce возвращал старый текст в очищенную строку
-  существующей цели; удаление строки оставляло editingRowID.
-- Метка секции «Выполненные · N» рендерилась как сырой ключ
-  (`Text("editor.section.done \(n)")` ищет ключ «editor.section.done %lld»,
-  которого в каталоге нет) — исправлено через String(format:) по ключу
-  каталога (так же, как widget.more в WidgetViews).
-- Окно: на scratch-приложении с той же структурой сцены (SwiftUI, macOS
-  27.2.1) измерено: `WindowGroup` + `onOpenURL` + `openWindow(id:)`
-  открывала **по два лишних окна на каждый deep link** (плюс второе окно на
-  холодном запуске по URL); `Window` + делегат с
-  `applicationShouldTerminateAfterLastWindowClosed` = false: один deep link —
-  одно окно, закрытие не завершает процесс, клик по Dock (reopen) и deep link
-  снова открывают окно. Это измерение scratch-приложения, не приложения
-  «Цели» — на «Цели» поведение окна **не проверено**.
+Known risks (do not paper over them):
 
-Финал интегратора (2026-12-16, после трёх ревью): все сборки и тесты
-сначала, затем убраны все регистрации виджета под build/
-(`pluginkit -r` ×6 + `lsregister -u`), и `scripts/install.sh` с финальной
-Release-копией — последним build-действием. После этого:
-`pluginkit -mAvvv -i com.andrway.goals.widget` — ровно 1 плагин, Path под
-~/Applications; счётчик регистраций с «Widgets/build/» — 0. Приложение
-перезапущено (`scripts/open.sh`, оставлено запущенным), chronod запустил
-процесс из ~/Applications (`.../Applications/Goals.app/.../GoalsWidget`),
-провайдер ответил там `timeline request family=systemLarge entries=8
-active=1 overdue=0 storeFailure=none` (в сторе после прежних живых
-toggle-тестов 1 активная undated цель и 4 выполненные); строк pkd
-«rejecting» за последние 5 минут нет. Финальный `scripts/verify.sh` — SUMMARY PASS=9 FAIL=0 WARN=2 (оба WARN —
-устаревшие регистрации под build/ из самих сборок verify; убраны чисткой
-выше, повторный запрос pluginkit вслепую после установки — 0, см. выше).
-C1-доказательство: в
-`Metadata.appintents/extract.actionsdata` финального Release appex —
-`"isDiscoverable":false`, `"isDiscoverable": true` отсутствует.
-`codesign --verify --deep --strict` финальной копии — valid; appex несёт
-только app-sandbox=true, у приложения entitlements пусты.
-
-Калибровочный проход интегратора (2026-12-16): когда владелец разместил
-виджет, chronod сам записал настоящие кадры macOS в именах файлов кэша
-(`~/Library/Containers/com.andrway.goals.widget/Data/SystemData/`
-`com.apple.chrono/{timelines,snapshots,placeholders}/GoalsWidget/`,
-например `systemExtraLargeLandscape704.00w-344.00h-27.88r-….chrono-timeline`;
-интегратор перепроверил листингом каталога). Снапшот-константы переключены
-на эти кадры (MacOSSnapshotFrame в WidgetSnapshotTests), все 56 PNG
-перерендерены и просмотрены глазами (populated/dense/longText/manyOverdue
-всех размеров, светлая+тёмная на dense): клиппинга нет; medium/small и
-строки не менялись, подвал убран только на полных стеках XL/large (см.
-выше). Тесты: GoalsCore 65, WidgetViews 15, GoalsTests 33 — все зелёные;
-`scripts/verify.sh` — SUMMARY PASS=9 FAIL=0 WARN=2 (WARN — регистрации
-под build/ от самих сборок verify); Release-сборка без warning:/error:
-строк, entitlements без изменений (appex только app-sandbox, у приложения
-пусто). После verify — LaunchServices-гигиена в заданном порядке
-(`pluginkit -r` всех build-копий + `lsregister -u` всех Goals.app под
-build/, затем `scripts/install.sh` последним build-действием): ровно
-1 плагин под ~/Applications, счётчик «Widgets/build/» — 0, приложение
-перезапущено `scripts/open.sh` (оставлено запущенным из ~/Applications),
-chronod перезагрузил размещённый systemLarge из установленной копии
-(`timeline request family=systemLarge entries=8 … storeFailure=none`),
-строк pkd «rejecting» по нашему bundle id нет. Там же добавлен хвостовой
-reload (см. «Возможности»): немедленный reload после каждого сейва
-сохранён, плюс один отложенный ~2 с после последней правки и один при
-resign-active после свежего сейва.
-
-Не проверено (честно; ручные шаги владельца — раздел «Добавить виджет
-на рабочий стол» выше):
-
-- Появление «Цели» в галерее виджетов и размещение на рабочем
-  столе/Notification Center агентом не проверены (API нет, ввод с
-  клавиатуры/мыши запрещён правилами). chronod строит timeline по
-  запросу, но видимость в галерее — отдельный шаг.
-- Работа toggle-кружка из настоящего размещённого виджета не
-  проверена (Metadata.appintents в appex присутствует, живой тап —
-  нет).
-- Редактор визуально и клавиатурно агентом не проверен (как и при v1:
-  скриншот окна не делался, чтобы не триггерить разрешение захвата
-  экрана).
-- Точные размеры macOS в точках (Q1): КАЛИБРОВАНО 2026-12-16 — кадры
-  измерены самой системой (имена файлов chronod при размещённом виджете,
-  macOS 27.2.1), снапшот-константы в тестах — настоящие macOS-кадры.
-  Оговорка: Apple размеры не публикует, на других версиях macOS/экранах
-  кадры могут отличаться (iOS-числа в тестах — только комментарий).
-- Известный отложенный риск v1: dueDate хранится как момент локальной
-  полуночи, поэтому смена часового пояса может сдвинуть цель на ±1 день.
-  Не проверено и не чинится в v1 (нужен переход на календарную дату без
-  времени).
+- Ad-hoc-signed widget in the gallery is likewise unverified (Q3); check pluginkit
+  election before debugging views.
+- macOS widget point sizes are calibrated on macOS 27.2.1 only. Apple publishes no
+  point sizes, so other macOS versions/displays may differ — keep frames out of
+  production views.
+- Deferred v1 risk: `dueDate` is stored as the instant of local midnight, so changing
+  time zone can shift a goal by ±1 day. Not fixed in v1 (needs a
+  calendar-date-without-time representation).
