@@ -476,4 +476,33 @@ final class EditorModelTests: XCTestCase {
         m.handleResignActive()
         XCTAssertEqual(counter.count, 3, "no resign reload when the last save is stale")
     }
+
+    // MARK: - Regression: debounced autosave must not clobber the row being edited
+
+    func test32_trailingSpaceSurvivesDebouncedFlushWhileEditing() async throws {
+        let a = goal("A")
+        try seed([a]); model.load()
+        model.setEditingRowID(a.id)
+        model.setText("A edited ", for: a.id)
+        try await settle()                                // debounce flush while still focused
+        XCTAssertEqual(row(a.id)?.text, "A edited ", "trailing space kept verbatim under the caret")
+        XCTAssertEqual(store.load()[a.id]?.text, "A edited", "storage stays trimmed")
+        let current = try XCTUnwrap(row(a.id)?.text)
+        model.setText(current + "more", for: a.id)
+        model.commitNow()
+        XCTAssertEqual(store.load()[a.id]?.text, "A edited more", "next word did not stick to the previous one")
+    }
+
+    func test33_leadingAndTrailingSpacesSurviveFlushWhileEditing() async throws {
+        let a = goal("A")
+        try seed([a]); model.load()
+        model.setEditingRowID(a.id)
+        model.setText("  A2  ", for: a.id)
+        try await settle()                                // debounce flush while still focused
+        XCTAssertEqual(row(a.id)?.text, "  A2  ", "leading and trailing spaces kept while editing")
+        XCTAssertEqual(store.load()[a.id]?.text, "A2", "storage stays trimmed")
+        model.setEditingRowID(nil)
+        model.commitNow()
+        XCTAssertEqual(store.load()[a.id]?.text, "A2", "stored text is trimmed and nothing was lost")
+    }
 }

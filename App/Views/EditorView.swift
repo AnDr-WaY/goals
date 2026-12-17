@@ -44,12 +44,22 @@ struct EditorView: View {
     @ViewBuilder
     private var content: some View {
         if model.rows.isEmpty {
-            VStack(spacing: 6) {
+            VStack(spacing: 8) {
+                Image(systemName: "checklist")
+                    .font(.system(size: 36, weight: .light))
+                    .foregroundStyle(Color.secondary)
                 Text("editor.empty.title")
                     .font(.headline)
                 Text("editor.empty.hint")
                     .font(.subheadline)
                     .foregroundStyle(Color.secondary)
+                Button {
+                    _ = model.addRow()
+                } label: {
+                    Text("editor.add")
+                }
+                .buttonStyle(.bordered)
+                .padding(.top, 4)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -57,16 +67,21 @@ struct EditorView: View {
                 ForEach(model.activeRows) { row in
                     GoalRowView(row: row, model: model, focusedRow: $focusedRow)
                         .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 2, leading: 10, bottom: 2, trailing: 10))
                 }
                 if !model.completedRows.isEmpty {
                     DisclosureGroup(isExpanded: Binding(get: { model.showCompleted }, set: { model.showCompleted = $0 })) {
                         ForEach(model.completedRows) { row in
                             GoalRowView(row: row, model: model, focusedRow: $focusedRow)
                                 .listRowSeparator(.hidden)
+                                .listRowInsets(EdgeInsets(top: 2, leading: 10, bottom: 2, trailing: 10))
                         }
                     } label: {
                         Text(completedSectionTitle)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.secondary)
                     }
+                    .listRowInsets(EdgeInsets(top: 2, leading: 10, bottom: 2, trailing: 10))
                 }
             }
             .listStyle(.plain)
@@ -104,6 +119,9 @@ struct EditorView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
     }
 
     /// Moves focus to the row requested by addRow/goals://add on the next main-actor turn,

@@ -1,7 +1,7 @@
 import SwiftUI
 import GoalsCore
 
-/// One editor line (UX spec section 4.3-4.4): done checkbox, growing text field,
+/// One editor line (UX spec section 4.3-4.4): circular done toggle, growing text field,
 /// compact date picker with clear button, hover-only delete (space always reserved).
 struct GoalRowView: View {
     /// Draft row being edited.
@@ -23,9 +23,11 @@ struct GoalRowView: View {
         Binding(get: { row.text }, set: { model.setText($0, for: row.id) })
     }
 
-    /// Current binding for the done toggle (writes go to the model).
-    private var doneBinding: Binding<Bool> {
-        Binding(get: { row.isDone }, set: { _ in model.toggleDone(id: row.id) })
+    /// Row background tint: accent while focused, faint primary on hover, clear otherwise.
+    private var rowBackground: Color {
+        if isFocused { return Color.accentColor.opacity(0.07) }
+        if isHovered { return Color.primary.opacity(0.04) }
+        return .clear
     }
 
     /// Toggle accessibility label depends on state (localized literals, spec section 5.2).
@@ -34,17 +36,30 @@ struct GoalRowView: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Toggle(isOn: doneBinding) { EmptyView() }
-                .toggleStyle(.checkbox)
-                .accessibilityLabel(toggleAccessibilityLabel)
-                .help(toggleAccessibilityLabel)
+        HStack(spacing: 10) {
+            Button {
+                model.toggleDone(id: row.id)
+            } label: {
+                Image(systemName: row.isDone ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 16))
+                    .foregroundStyle(row.isDone ? Color.accentColor : Color.secondary)
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(toggleAccessibilityLabel)
+            .help(toggleAccessibilityLabel)
 
             TextField("editor.row.placeholder", text: textBinding, axis: .vertical)
+                .textFieldStyle(.plain)
                 .lineLimit(1...3)
                 .focused(focusedRow, equals: row.id)
                 .foregroundStyle(row.isDone ? Color.secondary : Color.primary)
                 .strikethrough(row.isDone)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(isFocused ? Color.accentColor : Color.secondary.opacity(0.25))
+                        .frame(height: isFocused ? 1.5 : 1)
+                }
                 .onKeyPress { press in
                     handleKey(press)
                 }
@@ -56,6 +71,8 @@ struct GoalRowView: View {
                     model.setDate(nil, for: row.id)
                 } label: {
                     Image(systemName: "xmark")
+                        .font(.caption)
+                        .foregroundStyle(Color.secondary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("date.clear"))
@@ -69,12 +86,20 @@ struct GoalRowView: View {
                 model.deleteRow(id: row.id)
             } label: {
                 Image(systemName: "trash")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.secondary)
             }
             .buttonStyle(.plain)
             .frame(width: 22, height: 22)
             .opacity(isHovered ? 1 : 0)
             .accessibilityLabel(Text("action.delete"))
             .help(Text("action.delete"))
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 5)
+        .background {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(rowBackground)
         }
         .onHover { hovering in
             isHovered = hovering
@@ -114,7 +139,11 @@ struct GoalRowView: View {
                 model.setDate(Calendar.current.startOfDay(for: Date()), for: row.id)
             } label: {
                 Label("date.none", systemImage: "calendar")
+                    .font(.caption)
                     .foregroundStyle(Color.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("date.label"))

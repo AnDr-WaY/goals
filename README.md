@@ -30,7 +30,10 @@ macOS, а не картинка и не веб-обёртка.
   когда дата задана; пустая строка без текста и даты при потере фокуса
   удаляется молча. Выполненные — в свёрнутой секции «Выполненные · N»,
   в редакторе перечёркнуты, в виджете — без зачёркивания. Автосейв
-  не позже 300 мс + перезагрузка виджетов; закрытие окна не завершает app
+  не позже 300 мс + перезагрузка виджетов; автосейв никогда не
+  переписывает текст строки, которую сейчас редактируют: пробелы по
+  краям (в т.ч. только что набранный пробел между словами) сохраняются
+  локально во время ввода и обрезаются только в хранилище; закрытие окна не завершает app
   (одна сцена `Window` + `applicationShouldTerminateAfterLastWindowClosed`
   = false: без делегата SwiftUI завершает приложение при закрытии единственного
   окна `Window` — измерено на scratch-приложении, см. «Статус проверки»).
@@ -142,7 +145,7 @@ PlugInKit выбирает по времени регистрации. Поэт�
 verify.sh как реализован (шапка скрипта — источник правды): шаг 1 —
 `swift test` пакетов GoalsCore и WidgetViews (scratch `.build-verify` внутри
 каждого пакета) плюс `xcodebuild test` хостируемого теста приложения
-GoalsTests (модель редактора, 28 тестов; derived data build/DerivedData-verify); шаг 2 — `scripts/build.sh` с
+GoalsTests (модель редактора, 33 теста; derived data build/DerivedData-verify); шаг 2 — `scripts/build.sh` с
 `DERIVED_DATA_PATH=build/DerivedData-verify`, требуется Goals.app с вложенным
 `GoalsWidget.appex`; шаг 3 — entitlements по S1 (FAIL, если appex без
 app-sandbox=true, если приложение с app-sandbox или Release-сборка
@@ -471,7 +474,7 @@ C1-доказательство: в
 перерендерены и просмотрены глазами (populated/dense/longText/manyOverdue
 всех размеров, светлая+тёмная на dense): клиппинга нет; medium/small и
 строки не менялись, подвал убран только на полных стеках XL/large (см.
-выше). Тесты: GoalsCore 65, WidgetViews 15, GoalsTests 31 — все зелёные;
+выше). Тесты: GoalsCore 65, WidgetViews 15, GoalsTests 33 — все зелёные;
 `scripts/verify.sh` — SUMMARY PASS=9 FAIL=0 WARN=2 (WARN — регистрации
 под build/ от самих сборок verify); Release-сборка без warning:/error:
 строк, entitlements без изменений (appex только app-sandbox, у приложения

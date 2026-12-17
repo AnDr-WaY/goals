@@ -420,6 +420,15 @@ public final class EditorModel {
     /// its local empty state, at the stored goal's position: the flush never writes
     /// such a row (see performCommit), so importing the stored text here would silently
     /// undo the clearing before the blur that deletes the row (spec 4.5).
+    ///
+    /// Typing invariant: autosave must never rewrite the text under the caret.
+    /// Storage trims on upsert (GoalList.upsert), so after a debounced flush the
+    /// stored text can differ from the local row only by surrounding whitespace
+    /// (a trailing space mid-word, leading spaces). Rebuilding verbatim would
+    /// delete that space and glue the next word to the previous one. So when the
+    /// row is being edited, or the local text differs from the stored text only
+    /// by surrounding whitespace/newlines, the local text is kept verbatim and
+    /// only the stored row's other fields (isDone, dueDate, timestamps) are taken.
     private func refreshRows(from list: GoalList) {
         let returnedIDs = Set(list.goals.map(\.id))
         let previous = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -434,7 +443,17 @@ public final class EditorModel {
             draftOrder.append(draft.id)
         }
         rows = Self.rowsFromList(list, now: now()).map { stored in
-            previous[stored.id].flatMap { $0.isNew ? $0 : nil } ?? stored
+            guard let previousRow = previous[stored.id] else { return stored }
+            if previousRow.isNew {
+                return previousRow
+            }
+            let localTrimmed = previousRow.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if editingRowID == stored.id || localTrimmed == stored.text {
+                var merged = stored
+                merged.text = previousRow.text
+                return merged
+            }
+            return stored
         }
         for draftID in draftOrder {
             if let draft = preservedDrafts.first(where: { $0.id == draftID }) {
