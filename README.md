@@ -15,6 +15,8 @@ Normative docs: [UX specification](docs/research/goals-ux-spec.md) (binding) and
 [WidgetKit tech notes](docs/research/widgetkit-macos-tech.md) (Q1–Q8, incl. the Q3
 troubleshooting ladder and Q4 log predicates).
 
+![Goals launch film — animated GIF](docs/assets/goals-launch.en.gif)
+
 ## Features (v1)
 
 - Widgets in 4 sizes (kind `GoalsWidget`): systemSmall, systemMedium, systemLarge,

@@ -13,6 +13,8 @@ WidgetKit: короткий список целей («что мне нужно 
 снимок и toggle-строки через AppIntent. Это системный виджет из галереи
 macOS, а не картинка и не веб-обёртка.
 
+![Демо «Целей» — анимированная GIF](docs/assets/goals-launch.ru.gif)
+
 ## Возможности v1
 
 - Виджеты 4 размеров (kind "GoalsWidget"): systemSmall, systemMedium,
