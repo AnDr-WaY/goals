@@ -318,3 +318,7 @@ Known risks (do not paper over them):
 - Deferred v1 risk: `dueDate` is stored as the instant of local midnight, so changing
   time zone can shift a goal by ±1 day. Not fixed in v1 (needs a
   calendar-date-without-time representation).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
